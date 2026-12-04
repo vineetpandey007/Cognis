@@ -15,7 +15,7 @@ from app.schemas.payloads import (
     ResetPasswordPayload,
     OtpDispatchResponse,
 )
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_analyst_admin
 from app.services import otp_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -40,7 +40,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         full_name=payload.full_name.strip(),
         email=genuine_email,
         password_hash=hash_password(payload.password),
-        role=payload.role,
+        role="student",
         cohort=payload.cohort,
         is_verified=False,
     )
@@ -59,6 +59,30 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         email=genuine_email,
         delivery_mode=mode,
     )
+
+
+@router.post("/admin/provision", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def provision_admin(
+    payload: UserRegister,
+    _admin: User = Depends(require_analyst_admin),
+    db: Session = Depends(get_db),
+):
+    genuine_email = validate_genuine_email(payload.email, check_dns=settings.VERIFY_EMAIL_DNS)
+    if db.query(User).filter(User.email == genuine_email).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+
+    user = User(
+        full_name=payload.full_name.strip(),
+        email=genuine_email,
+        password_hash=hash_password(payload.password),
+        role="analyst_admin",
+        cohort=payload.cohort,
+        is_verified=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 @router.post("/verify-email", response_model=TokenResponse)

@@ -5,8 +5,9 @@ from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.core.config import settings
 from app.core.database import Base, get_db
-from app.models.entities import Course
+from app.models.entities import Course, User
 from app.services import otp_service
+from app.core.security import hash_password
 
 engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -94,17 +95,49 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
     assert rst.status_code == 200
     assert client.post("/api/v1/auth/login", json={"email": "s1@gmail.com", "password": "NewStrong@456"}).status_code == 200
 
-    # 6. Admin registration + verification + LMS/CRM/BI checks
-    a_reg = client.post(
+    # 6. Public admin registration is rejected; an existing admin provisions verified admins.
+    public_admin_reg = client.post(
         "/api/v1/auth/register",
         json={"full_name": "Admin One", "email": "a1@gmail.com", "password": "Strong@123", "role": "analyst_admin"},
     )
-    assert a_reg.status_code == 201
-    a_ver = client.post(
-        "/api/v1/auth/verify-email",
-        json={"email": "a1@gmail.com", "otp_code": captured_otps[("a1@gmail.com", "verify_email")]},
+    assert public_admin_reg.status_code == 422
+
+    db = TestingSessionLocal()
+    db.add(
+        User(
+            full_name="Bootstrap Admin",
+            email="bootstrap.admin@gmail.com",
+            password_hash=hash_password("Strong@123"),
+            role="analyst_admin",
+            is_verified=True,
+        )
     )
-    a_token = a_ver.json()["access_token"]
+    db.commit()
+    db.close()
+    bootstrap_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "bootstrap.admin@gmail.com", "password": "Strong@123"},
+    )
+    bootstrap_token = bootstrap_login.json()["access_token"]
+
+    student_provision = client.post(
+        "/api/v1/auth/admin/provision",
+        json={"full_name": "Admin One", "email": "a1@gmail.com", "password": "Strong@123"},
+        headers={"Authorization": f"Bearer {s_token}"},
+    )
+    assert student_provision.status_code == 403
+    a_provision = client.post(
+        "/api/v1/auth/admin/provision",
+        json={"full_name": "Admin One", "email": "a1@gmail.com", "password": "Strong@123"},
+        headers={"Authorization": f"Bearer {bootstrap_token}"},
+    )
+    assert a_provision.status_code == 201
+    assert a_provision.json()["role"] == "analyst_admin"
+    assert a_provision.json()["is_verified"] is True
+    a_token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "a1@gmail.com", "password": "Strong@123"},
+    ).json()["access_token"]
 
     assert client.get("/api/v1/analytics/summary", headers={"Authorization": f"Bearer {s_token}"}).status_code == 403
     courses = client.get("/api/v1/lms/my-courses", headers={"Authorization": f"Bearer {s_token}"}).json()
