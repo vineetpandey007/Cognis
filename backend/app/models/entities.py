@@ -52,6 +52,12 @@ class Course(Base):
         cascade="all, delete-orphan",
         order_by="CourseModule.module_number",
     )
+    quiz_questions = relationship(
+        "QuizQuestion",
+        back_populates="course",
+        cascade="all, delete-orphan",
+        order_by="QuizQuestion.question_id",
+    )
 
 
 class CourseModule(Base):
@@ -65,6 +71,19 @@ class CourseModule(Base):
     content_summary = Column(Text, nullable=False)
 
     course = relationship("Course", back_populates="modules")
+
+
+class QuizQuestion(Base):
+    __tablename__ = "quiz_questions"
+    __table_args__ = (UniqueConstraint("course_id", "prompt", name="uq_quiz_question_course_prompt"),)
+
+    question_id = Column(Integer, primary_key=True, index=True)
+    course_id = Column(Integer, ForeignKey("courses.course_id"), nullable=False, index=True)
+    prompt = Column(Text, nullable=False)
+    options_json = Column(Text, nullable=False)
+    correct_index = Column(Integer, nullable=False)
+
+    course = relationship("Course", back_populates="quiz_questions")
 
 
 class Enrollment(Base):

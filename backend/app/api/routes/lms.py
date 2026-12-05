@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, joinedload
 from app.core.database import get_db
 from app.models.entities import User, Course, Enrollment
-from app.schemas.payloads import ModuleProgressRequest, QuizSubmitRequest, EnrollmentOut
+from app.schemas.payloads import ModuleProgressRequest, QuizQuestionOut, QuizSubmitRequest, EnrollmentOut
 from app.api.deps import get_current_user
 from app.services import lms_service
 
@@ -49,11 +49,20 @@ def mark_module_complete(
     return _serialize_enrollment(enrollment)
 
 
+@router.get("/courses/{course_id}/quiz", response_model=List[QuizQuestionOut])
+def course_quiz(
+    course_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return lms_service.get_quiz_questions(db, current_user.user_id, course_id)
+
+
 @router.post("/submit-quiz", response_model=EnrollmentOut)
 def submit_quiz(
     payload: QuizSubmitRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    enrollment = lms_service.submit_quiz(db, current_user.user_id, payload.course_id, payload.score)
+    enrollment = lms_service.submit_quiz(db, current_user.user_id, payload.course_id, payload.answers)
     return _serialize_enrollment(enrollment)

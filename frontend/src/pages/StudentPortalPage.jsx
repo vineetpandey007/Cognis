@@ -6,6 +6,11 @@ export default function StudentPortalPage() {
   const [toast, setToast] = useState('');
   const [completingCourses, setCompletingCourses] = useState(new Set());
   const completingCourseIds = useRef(new Set());
+  const [quiz, setQuiz] = useState(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const quizPanelRef = useRef(null);
+  const quizTriggerRef = useRef(null);
+  const quizRequestId = useRef(0);
 
   const loadCourses = async () => {
     const { data } = await api.get('/lms/my-courses');
@@ -15,6 +20,10 @@ export default function StudentPortalPage() {
   useEffect(() => {
     loadCourses();
   }, []);
+
+  useEffect(() => {
+    if (quiz) quizPanelRef.current?.focus();
+  }, [quiz?.course?.course_id]);
 
   const notify = (msg) => {
     setToast(msg);
@@ -36,11 +45,60 @@ export default function StudentPortalPage() {
     }
   };
 
-  const handleQuickQuiz = async (course) => {
-    const score = Math.floor(78 + Math.random() * 21);
-    const { data } = await api.post('/lms/submit-quiz', { course_id: course.course_id, score });
-    notify(`Quiz scored ${score}% (New Avg: ${data.avg_quiz_score}%). Stage: ${data.crm_stage}`);
-    loadCourses();
+  const closeQuiz = () => {
+    quizRequestId.current += 1;
+    setQuiz(null);
+    setQuizLoading(false);
+    quizTriggerRef.current?.focus();
+  };
+
+  const handleQuickQuiz = async (course, trigger = quizTriggerRef.current) => {
+    const requestId = ++quizRequestId.current;
+    quizTriggerRef.current = trigger;
+    setQuiz({ course, questions: null, answers: {}, error: '', submitting: false, result: null });
+    setQuizLoading(true);
+    try {
+      const { data } = await api.get(`/lms/courses/${course.course_id}/quiz`);
+      if (requestId === quizRequestId.current) {
+        setQuiz((current) => ({ ...current, questions: data }));
+      }
+    } catch (error) {
+      if (requestId === quizRequestId.current) {
+        setQuiz((current) => ({
+          ...current,
+          error: error.response?.data?.detail || 'Could not load the quiz. Please try again.',
+        }));
+      }
+    } finally {
+      if (requestId === quizRequestId.current) setQuizLoading(false);
+    }
+  };
+
+  const handleQuizSubmit = async (event) => {
+    event.preventDefault();
+    setQuiz((current) => ({ ...current, submitting: true, error: '' }));
+    try {
+      const { data } = await api.post('/lms/submit-quiz', {
+        course_id: quiz.course.course_id,
+        answers: quiz.answers,
+      });
+      setQuiz((current) => ({ ...current, submitting: false, result: data }));
+      notify(`Assessment submitted. New quiz average: ${data.avg_quiz_score}%.`);
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      setQuiz((current) => ({
+        ...current,
+        submitting: false,
+        error: typeof detail === 'string' ? detail : 'Could not submit the quiz. Please try again.',
+      }));
+      return;
+    }
+
+    try {
+      await loadCourses();
+    } catch {
+      notify('Assessment submitted, but course progress could not be refreshed.');
+    }
   };
 
   return (
@@ -96,15 +154,106 @@ export default function StudentPortalPage() {
                 {c.modules_completed >= c.total_modules ? 'All Modules Completed' : `Complete Module ${c.modules_completed + 1}`}
               </button>
               <button
-                onClick={() => handleQuickQuiz(c)}
-                className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs font-medium"
+                onClick={(event) => handleQuickQuiz(c, event.currentTarget)}
+                disabled={quiz?.submitting}
+                className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs font-medium disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
               >
-                Submit Assessment Quiz
+                Take Assessment Quiz
               </button>
             </div>
           </div>
         ))}
       </div>
+
+      {quiz && (
+        <section
+          ref={quizPanelRef}
+          tabIndex="-1"
+          aria-labelledby="quiz-title"
+          className="rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <h3 id="quiz-title" className="text-xl font-semibold text-white">
+              {quiz.course.course_title} assessment
+            </h3>
+            <button
+              type="button"
+              onClick={closeQuiz}
+              disabled={quiz.submitting}
+              className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-200 text-sm hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              Close
+            </button>
+          </div>
+
+          {quizLoading && (
+            <p className="text-sm text-slate-300" role="status">Loading quiz questions...</p>
+          )}
+          {quiz.error && (
+            <div className="space-y-3" role="alert">
+              <p className="text-sm text-rose-300">{quiz.error}</p>
+              {!quiz.questions && (
+                <button
+                  type="button"
+                  onClick={() => handleQuickQuiz(quiz.course)}
+                  className="text-sm font-semibold text-cyan-300 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                >
+                  Retry loading quiz
+                </button>
+              )}
+            </div>
+          )}
+
+          {quiz.result ? (
+            <p className="text-sm text-emerald-300" role="status">
+              Assessment submitted. Your updated quiz average is {quiz.result.avg_quiz_score}%.
+            </p>
+          ) : quiz.questions && (
+            <form onSubmit={handleQuizSubmit} className="space-y-5">
+              {quiz.questions.map((question, questionIndex) => (
+                <fieldset key={question.question_id} className="space-y-3">
+                  <legend className="font-medium text-slate-100">
+                    {questionIndex + 1}. {question.prompt}
+                  </legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {question.options.map((option, optionIndex) => (
+                      <label
+                        key={optionIndex}
+                        className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-700 p-3 text-sm text-slate-200 hover:bg-slate-800 focus-within:ring-2 focus-within:ring-cyan-400"
+                      >
+                        <input
+                          type="radio"
+                          name={`question-${question.question_id}`}
+                          value={optionIndex}
+                          checked={quiz.answers[question.question_id] === optionIndex}
+                          onChange={() => setQuiz((current) => ({
+                            ...current,
+                            answers: { ...current.answers, [question.question_id]: optionIndex },
+                          }))}
+                          required
+                          disabled={quiz.submitting}
+                          className="mt-0.5 accent-cyan-400"
+                        />
+                        <span>{option}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={quiz.submitting}
+                  className="px-4 py-2 rounded-lg bg-cyan-500 text-slate-950 text-sm font-semibold hover:bg-cyan-400 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
+                  {quiz.submitting ? 'Submitting...' : 'Submit answers'}
+                </button>
+                {quiz.submitting && <span className="text-sm text-slate-300" role="status">Submitting your answers...</span>}
+              </div>
+            </form>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -84,7 +84,14 @@ class CourseModuleOut(BaseModel):
 
 class QuizSubmitRequest(BaseModel):
     course_id: int
-    score: float = Field(..., ge=0.0, le=100.0)
+    answers: dict[int, int]
+
+
+class QuizQuestionOut(BaseModel):
+    question_id: int
+    course_id: int
+    prompt: str
+    options: List[str]
 
 
 class EnrollmentOut(BaseModel):

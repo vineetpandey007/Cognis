@@ -5,9 +5,10 @@ from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.core.config import settings
 from app.core.database import Base, get_db
-from app.models.entities import Course, CourseModule, TelemetryEvent, User
+from app.models.entities import Course, CourseModule, QuizQuestion, TelemetryEvent, User
 from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
+from app.services.lms_service import backfill_quiz_questions
 from app.core.security import hash_password
 
 engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -42,6 +43,7 @@ def setup_module(_module):
         )
         for number in range(1, 6)
     )
+    backfill_quiz_questions(db)
     db.commit()
     db.close()
 
@@ -67,6 +69,22 @@ def test_backfill_course_modules_is_idempotent():
     modules = db.query(CourseModule).filter(CourseModule.course_id == course.course_id).order_by(CourseModule.module_number).all()
     assert len(modules) == course.total_modules
     assert modules[0].title == "Existing title"
+    db.close()
+
+
+def test_backfill_quiz_questions_is_idempotent():
+    db = TestingSessionLocal()
+    backfill_quiz_questions(db)
+    db.commit()
+    initial_count = db.query(QuizQuestion).count()
+    backfill_quiz_questions(db)
+    db.commit()
+
+    course = db.query(Course).filter(Course.title == "SQL & BI").one()
+    questions = db.query(QuizQuestion).filter(QuizQuestion.course_id == course.course_id).all()
+    assert db.query(QuizQuestion).count() == initial_count
+    assert len(questions) == 3
+    assert all(len(question.options_json) > 0 for question in questions)
     db.close()
 
 
@@ -201,7 +219,68 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
             json={"course_id": cid, "module_number": module_number},
             headers=module_headers,
         ).status_code == 200
-    q_res = client.post("/api/v1/lms/submit-quiz", json={"course_id": cid, "score": 88.0}, headers={"Authorization": f"Bearer {s_token}"})
-    assert q_res.json()["crm_stage"] == "Interview_Ready"
+    quiz_headers = {"Authorization": f"Bearer {s_token}"}
+    quiz_response = client.get(f"/api/v1/lms/courses/{cid}/quiz", headers=quiz_headers)
+    assert quiz_response.status_code == 200
+    quiz = quiz_response.json()
+    assert len(quiz) == 3
+    assert all("correct_index" not in question for question in quiz)
+
+    db = TestingSessionLocal()
+    questions = (
+        db.query(QuizQuestion)
+        .filter(QuizQuestion.course_id == cid)
+        .order_by(QuizQuestion.question_id)
+        .all()
+    )
+    all_correct = {question.question_id: question.correct_index for question in questions}
+    all_wrong = {
+        question.question_id: (question.correct_index + 1) % len(quiz_item["options"])
+        for question, quiz_item in zip(questions, quiz)
+    }
+    db.close()
+    perfect = client.post(
+        "/api/v1/lms/submit-quiz",
+        json={"course_id": cid, "answers": all_correct},
+        headers=quiz_headers,
+    )
+    assert perfect.status_code == 200
+    assert perfect.json()["avg_quiz_score"] == 100.0
+    assert perfect.json()["crm_stage"] == "Interview_Ready"
+    wrong = client.post(
+        "/api/v1/lms/submit-quiz",
+        json={"course_id": cid, "answers": all_wrong},
+        headers=quiz_headers,
+    )
+    assert wrong.status_code == 200
+    assert wrong.json()["avg_quiz_score"] < perfect.json()["avg_quiz_score"]
+    invalid = client.post(
+        "/api/v1/lms/submit-quiz",
+        json={"course_id": cid, "answers": {**all_correct, 999999: 0}},
+        headers=quiz_headers,
+    )
+    assert invalid.status_code == 400
+    missing = client.post(
+        "/api/v1/lms/submit-quiz",
+        json={"course_id": cid, "answers": {question_id: index for question_id, index in list(all_correct.items())[:-1]}},
+        headers=quiz_headers,
+    )
+    assert missing.status_code == 400
+    out_of_range = client.post(
+        "/api/v1/lms/submit-quiz",
+        json={"course_id": cid, "answers": {**all_correct, next(iter(all_correct)): 99}},
+        headers=quiz_headers,
+    )
+    assert out_of_range.status_code == 400
+    db = TestingSessionLocal()
+    scores = [
+        event.metric_value
+        for event in db.query(TelemetryEvent)
+        .filter(TelemetryEvent.user_id == student_id, TelemetryEvent.event_type == "quiz_submit")
+        .order_by(TelemetryEvent.event_id)
+        .all()
+    ]
+    assert scores == [100.0, 0.0]
+    db.close()
     assert client.patch(f"/api/v1/crm/candidates/{enr_id}/stage", json={"new_stage": "Placed"}, headers={"Authorization": f"Bearer {a_token}"}).status_code == 200
     assert client.get("/api/v1/analytics/summary", headers={"Authorization": f"Bearer {a_token}"}).json()["placed_count"] == 1

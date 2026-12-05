@@ -4,6 +4,7 @@ from app.core.database import Base, engine, SessionLocal
 from app.core.security import hash_password
 from app.models.entities import User, Course, Enrollment, TelemetryEvent
 from app.services.course_module_service import backfill_course_modules
+from app.services.lms_service import backfill_quiz_questions
 
 FIRST_NAMES = [
     "Aarav", "Ananya", "Rohan", "Priya", "Vikram", "Neha", "Aditya", "Kavya",
@@ -20,6 +21,7 @@ def run_seed():
     try:
         if db.query(User).count() > 0:
             backfill_course_modules(db)
+            backfill_quiz_questions(db)
             db.commit()
             print("Database already seeded.")
             return
@@ -41,6 +43,7 @@ def run_seed():
         db.add_all(courses)
         db.flush()
         backfill_course_modules(db)
+        backfill_quiz_questions(db)
 
         admin = User(
             full_name="Cognis Lead Analyst",
