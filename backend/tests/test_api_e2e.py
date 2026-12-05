@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -5,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.core.config import settings
 from app.core.database import Base, get_db
-from app.models.entities import Course, CourseModule, QuizQuestion, TelemetryEvent, User
+from app.models.entities import Course, CourseModule, QuizQuestion, RevokedToken, TelemetryEvent, User
 from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
 from app.services.lms_service import backfill_quiz_questions
@@ -126,7 +127,19 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
         json={"email": "s1@gmail.com", "otp_code": captured_otps[("s1@gmail.com", "verify_email")]},
     )
     assert s_ver.status_code == 200
-    s_token = s_ver.json()["access_token"]
+    assert s_ver.json()["token_type"] == "cookie"
+    assert "access_token" not in s_ver.json()
+    assert "httponly" in s_ver.headers["set-cookie"].lower()
+    assert s_ver.headers["set-cookie"].lower().find("samesite=lax") >= 0
+    assert client.get("/api/v1/auth/me").status_code == 200
+    client.cookies.clear()
+    s_token_response = client.post(
+        "/api/v1/auth/token",
+        json={"email": "s1@gmail.com", "password": "Strong@123"},
+    )
+    assert s_token_response.status_code == 200
+    assert s_token_response.json()["token_type"] == "bearer"
+    s_token = s_token_response.json()["access_token"]
 
     # 4. Login with OTP flow
     assert client.post("/api/v1/auth/otp/request", json={"email": "s1@gmail.com", "purpose": "login"}).status_code == 200
@@ -134,7 +147,10 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
         "/api/v1/auth/login-otp",
         json={"email": "s1@gmail.com", "otp_code": captured_otps[("s1@gmail.com", "login")]},
     )
-    assert otp_login.status_code == 200 and "access_token" in otp_login.json()
+    assert otp_login.status_code == 200
+    assert otp_login.json()["token_type"] == "cookie"
+    assert "access_token" not in otp_login.json()
+    client.cookies.clear()
 
     # 5. Forgot Password reset flow
     assert client.post("/api/v1/auth/otp/request", json={"email": "s1@gmail.com", "purpose": "reset_password"}).status_code == 200
@@ -147,7 +163,12 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
         },
     )
     assert rst.status_code == 200
+    assert rst.json()["token_type"] == "cookie"
+    assert "access_token" not in rst.json()
+    assert "httponly" in rst.headers["set-cookie"].lower()
+    assert client.get("/api/v1/auth/me").status_code == 200
     assert client.post("/api/v1/auth/login", json={"email": "s1@gmail.com", "password": "NewStrong@456"}).status_code == 200
+    client.cookies.clear()
 
     # 6. Public admin registration is rejected; an existing admin provisions verified admins.
     public_admin_reg = client.post(
@@ -169,7 +190,7 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
     db.commit()
     db.close()
     bootstrap_login = client.post(
-        "/api/v1/auth/login",
+        "/api/v1/auth/token",
         json={"email": "bootstrap.admin@gmail.com", "password": "Strong@123"},
     )
     bootstrap_token = bootstrap_login.json()["access_token"]
@@ -189,7 +210,7 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
     assert a_provision.json()["role"] == "analyst_admin"
     assert a_provision.json()["is_verified"] is True
     a_token = client.post(
-        "/api/v1/auth/login",
+        "/api/v1/auth/token",
         json={"email": "a1@gmail.com", "password": "Strong@123"},
     ).json()["access_token"]
 
@@ -284,3 +305,60 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
     db.close()
     assert client.patch(f"/api/v1/crm/candidates/{enr_id}/stage", json={"new_stage": "Placed"}, headers={"Authorization": f"Bearer {a_token}"}).status_code == 200
     assert client.get("/api/v1/analytics/summary", headers={"Authorization": f"Bearer {a_token}"}).json()["placed_count"] == 1
+
+
+def test_cookie_auth_logout_revokes_token():
+    cookie_client = TestClient(app)
+    login_response = cookie_client.post(
+        "/api/v1/auth/login",
+        json={"email": "bootstrap.admin@gmail.com", "password": "Strong@123"},
+    )
+    assert login_response.status_code == 200
+    assert login_response.json()["token_type"] == "cookie"
+    assert "access_token" not in login_response.json()
+    assert "httponly" in login_response.headers["set-cookie"].lower()
+    assert "samesite=lax" in login_response.headers["set-cookie"].lower()
+    assert cookie_client.get("/api/v1/auth/me").status_code == 200
+
+    logout_response = cookie_client.post("/api/v1/auth/logout")
+    assert logout_response.status_code == 200
+    assert "max-age=0" in logout_response.headers["set-cookie"].lower()
+    assert cookie_client.get("/api/v1/auth/me").status_code == 401
+
+    token = cookie_client.post(
+        "/api/v1/auth/token",
+        json={"email": "bootstrap.admin@gmail.com", "password": "Strong@123"},
+    ).json()["access_token"]
+    bearer_client = TestClient(app)
+    assert bearer_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 200
+    assert bearer_client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 200
+    assert bearer_client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 200
+    assert bearer_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 401
+    assert bearer_client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": "Bearer malformed"},
+    ).status_code == 200
+
+    db = TestingSessionLocal()
+    db.add(RevokedToken(
+        jti="expired-token",
+        expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+    ))
+    db.commit()
+    db.close()
+    assert bearer_client.post("/api/v1/auth/logout").status_code == 200
+    db = TestingSessionLocal()
+    assert db.query(RevokedToken).filter(RevokedToken.jti == "expired-token").count() == 0
+    db.close()

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -23,8 +23,14 @@ export default function LoginPage() {
   const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login, loginWithOtp, verifyEmailOtp } = useAuth();
+  const { user, loading: authLoading, login, loginWithOtp, verifyEmailOtp, resetPassword } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(user.role === 'analyst_admin' ? '/analytics' : '/learn', { replace: true });
+    }
+  }, [authLoading, navigate, user]);
 
   const parseError = (err) => {
     const detail = err.response?.data?.detail;
@@ -146,14 +152,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/reset-password', {
-        email,
-        otp_code: otpCode,
-        new_password: password,
-      });
-      switchMode('login');
-      setPassword('');
-      setInfo(data.message);
+      await resetPassword(email, otpCode, password);
     } catch (err) {
       setError(parseError(err));
     } finally {

@@ -7,7 +7,8 @@ import AnalystDashboardPage from './pages/AnalystDashboardPage';
 import CrmPipelinePage from './pages/CrmPipelinePage';
 
 function ProtectedRoute({ children, allowedRole }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  if (loading) return <div role="status" aria-live="polite">Loading your session…</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (allowedRole && user.role !== allowedRole) {
     return <Navigate to={user.role === 'analyst_admin' ? '/analytics' : '/learn'} replace />;

@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.mailer import validate_genuine_email
-from app.core.security import hash_password, verify_password, create_access_token
-from app.models.entities import User, Course, Enrollment
+from app.core.security import ACCESS_TOKEN_COOKIE, decode_access_token, hash_password, verify_password, create_access_token
+from app.models.entities import RevokedToken, User, Course, Enrollment
 from app.schemas.payloads import (
     UserRegister,
     UserLogin,
@@ -19,6 +21,31 @@ from app.api.deps import get_current_user, require_analyst_admin
 from app.services import otp_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def set_auth_cookie(response: Response, token: str):
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=token,
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
+
+
+def authenticate_password(payload: UserLogin, db: Session) -> User:
+    norm_email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == norm_email).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+    if not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email not verified yet. Please complete OTP email verification.",
+        )
+    return user
 
 
 @router.post("/register", response_model=OtpDispatchResponse, status_code=status.HTTP_201_CREATED)
@@ -85,8 +112,8 @@ def provision_admin(
     return user
 
 
-@router.post("/verify-email", response_model=TokenResponse)
-def verify_email(payload: VerifyOtpPayload, db: Session = Depends(get_db)):
+@router.post("/verify-email", response_model=TokenResponse, response_model_exclude_none=True)
+def verify_email(payload: VerifyOtpPayload, response: Response, db: Session = Depends(get_db)):
     norm_email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == norm_email).first()
     if not user:
@@ -98,23 +125,23 @@ def verify_email(payload: VerifyOtpPayload, db: Session = Depends(get_db)):
     db.refresh(user)
 
     token = create_access_token(subject=str(user.user_id), role=user.role)
-    return TokenResponse(access_token=token, role=user.role, full_name=user.full_name, user_id=user.user_id)
+    set_auth_cookie(response, token)
+    return TokenResponse(user=UserOut.model_validate(user))
 
 
-@router.post("/login", response_model=TokenResponse)
-def login(payload: UserLogin, db: Session = Depends(get_db)):
-    norm_email = payload.email.strip().lower()
-    user = db.query(User).filter(User.email == norm_email).first()
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-    if not user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Email not verified yet. Please complete OTP email verification.",
-        )
-
+@router.post("/login", response_model=TokenResponse, response_model_exclude_none=True)
+def login(payload: UserLogin, response: Response, db: Session = Depends(get_db)):
+    user = authenticate_password(payload, db)
     token = create_access_token(subject=str(user.user_id), role=user.role)
-    return TokenResponse(access_token=token, role=user.role, full_name=user.full_name, user_id=user.user_id)
+    set_auth_cookie(response, token)
+    return TokenResponse(user=UserOut.model_validate(user))
+
+
+@router.post("/token", response_model=TokenResponse, response_model_exclude_none=True)
+def create_bearer_token(payload: UserLogin, db: Session = Depends(get_db)):
+    user = authenticate_password(payload, db)
+    token = create_access_token(subject=str(user.user_id), role=user.role)
+    return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user))
 
 
 @router.post("/otp/request", response_model=OtpDispatchResponse)
@@ -138,8 +165,8 @@ def request_otp(payload: OtpRequestPayload, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/login-otp", response_model=TokenResponse)
-def login_with_otp(payload: VerifyOtpPayload, db: Session = Depends(get_db)):
+@router.post("/login-otp", response_model=TokenResponse, response_model_exclude_none=True)
+def login_with_otp(payload: VerifyOtpPayload, response: Response, db: Session = Depends(get_db)):
     norm_email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == norm_email).first()
     if not user or not user.is_verified:
@@ -147,11 +174,12 @@ def login_with_otp(payload: VerifyOtpPayload, db: Session = Depends(get_db)):
 
     otp_service.verify_otp_code(db, norm_email, "login", payload.otp_code)
     token = create_access_token(subject=str(user.user_id), role=user.role)
-    return TokenResponse(access_token=token, role=user.role, full_name=user.full_name, user_id=user.user_id)
+    set_auth_cookie(response, token)
+    return TokenResponse(user=UserOut.model_validate(user))
 
 
-@router.post("/reset-password")
-def reset_password(payload: ResetPasswordPayload, db: Session = Depends(get_db)):
+@router.post("/reset-password", response_model=TokenResponse, response_model_exclude_none=True)
+def reset_password(payload: ResetPasswordPayload, response: Response, db: Session = Depends(get_db)):
     norm_email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == norm_email).first()
     if not user:
@@ -161,7 +189,41 @@ def reset_password(payload: ResetPasswordPayload, db: Session = Depends(get_db))
     user.password_hash = hash_password(payload.new_password)
     user.is_verified = True
     db.commit()
-    return {"message": "Password reset successfully. You can now sign in with your new password."}
+    set_auth_cookie(response, create_access_token(subject=str(user.user_id), role=user.role))
+    return TokenResponse(user=UserOut.model_validate(user))
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    token = request.cookies.get(ACCESS_TOKEN_COOKIE)
+    authorization = request.headers.get("authorization", "")
+    if not token and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+
+    payload = decode_access_token(token) if token else None
+    jti = payload.get("jti") if payload else None
+    now = datetime.now(timezone.utc)
+    db.query(RevokedToken).filter(RevokedToken.expires_at < now).delete(synchronize_session=False)
+    if jti and payload.get("exp") is not None:
+        try:
+            with db.begin_nested():
+                db.add(RevokedToken(
+                    jti=jti,
+                    expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
+                ))
+                db.flush()
+        except IntegrityError:
+            pass
+    db.commit()
+
+    response.delete_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        path="/",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+    )
+    return {"message": "Logged out"}
 
 
 @router.get("/me", response_model=UserOut)

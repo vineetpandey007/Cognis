@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, List
+from typing import Literal, List, Optional
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.core.mailer import validate_strong_password
 
@@ -49,14 +49,6 @@ class OtpDispatchResponse(BaseModel):
     delivery_mode: str
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    role: str
-    full_name: str
-    user_id: int
-
-
 class UserOut(BaseModel):
     user_id: int
     full_name: str
@@ -66,6 +58,12 @@ class UserOut(BaseModel):
     is_verified: bool
 
     model_config = {"from_attributes": True}
+
+
+class TokenResponse(BaseModel):
+    access_token: Optional[str] = None
+    token_type: str = "cookie"
+    user: UserOut
 
 
 class ModuleProgressRequest(BaseModel):

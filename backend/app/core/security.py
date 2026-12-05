@@ -3,8 +3,11 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from uuid import uuid4
 import jwt
 from app.core.config import settings
+
+ACCESS_TOKEN_COOKIE = "cognis_access_token"
 
 
 def hash_password(plain_password: str) -> str:
@@ -26,7 +29,7 @@ def create_access_token(subject: str, role: str, expires_delta: Optional[timedel
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
-    payload = {"sub": str(subject), "role": role, "exp": expire}
+    payload = {"sub": str(subject), "role": role, "jti": str(uuid4()), "exp": expire}
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
