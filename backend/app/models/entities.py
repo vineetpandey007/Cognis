@@ -36,6 +36,14 @@ class OtpCode(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class RevokedToken(Base):
+    __tablename__ = "revoked_tokens"
+
+    jti = Column(String(36), primary_key=True)
+    revoked_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class Course(Base):
     __tablename__ = "courses"
 
