@@ -1,22 +1,21 @@
 from datetime import datetime, timezone
 from fastapi import HTTPException, status
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 from app.models.entities import Enrollment, Course, TelemetryEvent
 
 
-def _evaluate_auto_promotion(enrollment: Enrollment, course: Course) -> bool:
-    completion_pct = (enrollment.modules_completed / max(course.total_modules, 1)) * 100.0
+def _evaluate_auto_promotion(enrollment: Enrollment, course: Course, modules_completed: int | None = None) -> str | None:
+    completion_pct = ((modules_completed if modules_completed is not None else enrollment.modules_completed) / max(course.total_modules, 1)) * 100.0
     if (
         completion_pct >= 80.0
         and enrollment.avg_quiz_score >= 75.0
         and enrollment.crm_stage in ("Enrolled", "Screening")
     ):
-        enrollment.crm_stage = "Interview_Ready"
-        return True
+        return "Interview_Ready"
     if completion_pct >= 40.0 and enrollment.crm_stage == "Enrolled":
-        enrollment.crm_stage = "Screening"
-        return True
-    return False
+        return "Screening"
+    return None
 
 
 def complete_module(db: Session, user_id: int, course_id: int, module_number: int) -> Enrollment:
@@ -32,11 +31,31 @@ def complete_module(db: Session, user_id: int, course_id: int, module_number: in
     if not course or module_number > course.total_modules:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid module number")
 
-    if module_number > enrollment.modules_completed:
-        enrollment.modules_completed = module_number
+    if module_number <= enrollment.modules_completed:
+        return enrollment
+    if module_number != enrollment.modules_completed + 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Modules must be completed sequentially")
 
-    enrollment.last_active = datetime.now(timezone.utc)
-    promoted = _evaluate_auto_promotion(enrollment, course)
+    promoted_stage = _evaluate_auto_promotion(enrollment, course, module_number)
+    result = db.execute(
+        update(Enrollment)
+        .where(
+            Enrollment.enrollment_id == enrollment.enrollment_id,
+            Enrollment.modules_completed == module_number - 1,
+        )
+        .values(
+            {
+                Enrollment.modules_completed: module_number,
+                Enrollment.last_active: datetime.now(timezone.utc),
+                Enrollment.crm_stage: promoted_stage or enrollment.crm_stage,
+            }
+        )
+    )
+    if result.rowcount != 1:
+        db.refresh(enrollment)
+        if enrollment.modules_completed >= module_number:
+            return enrollment
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Modules must be completed sequentially")
 
     db.add(
         TelemetryEvent(
@@ -46,7 +65,7 @@ def complete_module(db: Session, user_id: int, course_id: int, module_number: in
             metric_value=float(module_number),
         )
     )
-    if promoted:
+    if promoted_stage:
         db.add(
             TelemetryEvent(
                 user_id=user_id,
@@ -76,7 +95,9 @@ def submit_quiz(db: Session, user_id: int, course_id: int, score: float) -> Enro
     enrollment.avg_quiz_score = round(total_points / enrollment.quizzes_taken, 2)
     enrollment.last_active = datetime.now(timezone.utc)
 
-    promoted = _evaluate_auto_promotion(enrollment, course)
+    promoted_stage = _evaluate_auto_promotion(enrollment, course)
+    if promoted_stage:
+        enrollment.crm_stage = promoted_stage
 
     db.add(
         TelemetryEvent(
@@ -86,7 +107,7 @@ def submit_quiz(db: Session, user_id: int, course_id: int, score: float) -> Enro
             metric_value=score,
         )
     )
-    if promoted:
+    if promoted_stage:
         db.add(
             TelemetryEvent(
                 user_id=user_id,

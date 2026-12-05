@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../api/client';
 
 export default function StudentPortalPage() {
   const [courses, setCourses] = useState([]);
   const [toast, setToast] = useState('');
+  const [completingCourses, setCompletingCourses] = useState(new Set());
+  const completingCourseIds = useRef(new Set());
 
   const loadCourses = async () => {
     const { data } = await api.get('/lms/my-courses');
@@ -20,10 +22,18 @@ export default function StudentPortalPage() {
   };
 
   const handleNextModule = async (course) => {
+    if (completingCourseIds.current.has(course.enrollment_id)) return;
+    completingCourseIds.current.add(course.enrollment_id);
+    setCompletingCourses(new Set(completingCourseIds.current));
     const nextMod = Math.min(course.modules_completed + 1, course.total_modules);
-    const { data } = await api.post('/lms/complete-module', { course_id: course.course_id, module_number: nextMod });
-    notify(`Module ${nextMod} completed! Current CRM Stage: ${data.crm_stage}`);
-    loadCourses();
+    try {
+      const { data } = await api.post('/lms/complete-module', { course_id: course.course_id, module_number: nextMod });
+      notify(`Module ${nextMod} completed! Current CRM Stage: ${data.crm_stage}`);
+      await loadCourses();
+    } finally {
+      completingCourseIds.current.delete(course.enrollment_id);
+      setCompletingCourses(new Set(completingCourseIds.current));
+    }
   };
 
   const handleQuickQuiz = async (course) => {
@@ -68,10 +78,19 @@ export default function StudentPortalPage() {
               <div className="bg-gradient-to-r from-cyan-500 to-emerald-400 h-full transition-all" style={{ width: `${c.completion_pct}%` }} />
             </div>
 
+            {c.modules[c.modules_completed] && (
+              <div className="rounded-lg bg-slate-800/60 p-4">
+                <h4 className="text-sm font-semibold text-white">
+                  Module {c.modules[c.modules_completed].module_number}: {c.modules[c.modules_completed].title}
+                </h4>
+                <p className="mt-1 text-sm text-white/90">{c.modules[c.modules_completed].content_summary}</p>
+              </div>
+            )}
+
             <div className="flex gap-3 pt-2">
               <button
                 onClick={() => handleNextModule(c)}
-                disabled={c.modules_completed >= c.total_modules}
+                disabled={c.modules_completed >= c.total_modules || completingCourses.has(c.enrollment_id)}
                 className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs disabled:opacity-40"
               >
                 {c.modules_completed >= c.total_modules ? 'All Modules Completed' : `Complete Module ${c.modules_completed + 1}`}

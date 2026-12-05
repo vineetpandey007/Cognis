@@ -2,7 +2,7 @@ from typing import List
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, joinedload
 from app.core.database import get_db
-from app.models.entities import User, Enrollment
+from app.models.entities import User, Course, Enrollment
 from app.schemas.payloads import ModuleProgressRequest, QuizSubmitRequest, EnrollmentOut
 from app.api.deps import get_current_user
 from app.services import lms_service
@@ -19,6 +19,7 @@ def _serialize_enrollment(e: Enrollment) -> EnrollmentOut:
         course_title=e.course.title,
         domain=e.course.domain,
         total_modules=e.course.total_modules,
+        modules=e.course.modules,
         modules_completed=e.modules_completed,
         completion_pct=pct,
         avg_quiz_score=e.avg_quiz_score,
@@ -31,7 +32,7 @@ def _serialize_enrollment(e: Enrollment) -> EnrollmentOut:
 def my_courses(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = (
         db.query(Enrollment)
-        .options(joinedload(Enrollment.course))
+        .options(joinedload(Enrollment.course).selectinload(Course.modules))
         .filter(Enrollment.user_id == current_user.user_id)
         .all()
     )

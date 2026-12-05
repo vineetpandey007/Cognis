@@ -5,8 +5,9 @@ from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.core.config import settings
 from app.core.database import Base, get_db
-from app.models.entities import Course, User
+from app.models.entities import Course, CourseModule, TelemetryEvent, User
 from app.services import otp_service
+from app.services.course_module_service import backfill_course_modules
 from app.core.security import hash_password
 
 engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -29,8 +30,43 @@ def setup_module(_module):
     settings.VERIFY_EMAIL_DNS = False
     Base.metadata.create_all(bind=engine)
     db = TestingSessionLocal()
-    db.add(Course(title="SQL & BI", domain="Data Analytics", total_modules=5))
+    course = Course(title="SQL & BI", domain="Data Analytics", total_modules=5)
+    db.add(course)
+    db.flush()
+    db.add_all(
+        CourseModule(
+            course_id=course.course_id,
+            module_number=number,
+            title=f"Module {number}",
+            content_summary=f"Summary for module {number}.",
+        )
+        for number in range(1, 6)
+    )
     db.commit()
+    db.close()
+
+
+def test_backfill_course_modules_is_idempotent():
+    db = TestingSessionLocal()
+    course = Course(title="Applied Data Analytics & SQL Mastery", domain="Data Analytics", total_modules=6)
+    db.add(course)
+    db.flush()
+    db.add(CourseModule(
+        course_id=course.course_id,
+        module_number=1,
+        title="Existing title",
+        content_summary="Keep this row.",
+    ))
+    db.commit()
+
+    backfill_course_modules(db)
+    db.commit()
+    backfill_course_modules(db)
+    db.commit()
+
+    modules = db.query(CourseModule).filter(CourseModule.course_id == course.course_id).order_by(CourseModule.module_number).all()
+    assert len(modules) == course.total_modules
+    assert modules[0].title == "Existing title"
     db.close()
 
 
@@ -142,7 +178,29 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
     assert client.get("/api/v1/analytics/summary", headers={"Authorization": f"Bearer {s_token}"}).status_code == 403
     courses = client.get("/api/v1/lms/my-courses", headers={"Authorization": f"Bearer {s_token}"}).json()
     cid, enr_id = courses[0]["course_id"], courses[0]["enrollment_id"]
-    client.post("/api/v1/lms/complete-module", json={"course_id": cid, "module_number": 4}, headers={"Authorization": f"Bearer {s_token}"})
+    assert [module["module_number"] for module in courses[0]["modules"]] == list(range(1, 6))
+    module_headers = {"Authorization": f"Bearer {s_token}"}
+    complete_url = "/api/v1/lms/complete-module"
+    assert client.post(complete_url, json={"course_id": cid, "module_number": 4}, headers=module_headers).status_code == 400
+    first_completion = client.post(complete_url, json={"course_id": cid, "module_number": 1}, headers=module_headers)
+    duplicate_completion = client.post(complete_url, json={"course_id": cid, "module_number": 1}, headers=module_headers)
+    assert first_completion.status_code == duplicate_completion.status_code == 200
+    assert duplicate_completion.json()["modules_completed"] == 1
+    db = TestingSessionLocal()
+    student_id = db.query(User).filter(User.email == "s1@gmail.com").one().user_id
+    assert db.query(TelemetryEvent).filter(
+        TelemetryEvent.user_id == student_id,
+        TelemetryEvent.course_id == cid,
+        TelemetryEvent.event_type == "module_complete",
+        TelemetryEvent.metric_value == 1.0,
+    ).count() == 1
+    db.close()
+    for module_number in range(2, 5):
+        assert client.post(
+            complete_url,
+            json={"course_id": cid, "module_number": module_number},
+            headers=module_headers,
+        ).status_code == 200
     q_res = client.post("/api/v1/lms/submit-quiz", json={"course_id": cid, "score": 88.0}, headers={"Authorization": f"Bearer {s_token}"})
     assert q_res.json()["crm_stage"] == "Interview_Ready"
     assert client.patch(f"/api/v1/crm/candidates/{enr_id}/stage", json={"new_stage": "Placed"}, headers={"Authorization": f"Bearer {a_token}"}).status_code == 200

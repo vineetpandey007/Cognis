@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 from app.core.database import Base, engine, SessionLocal
 from app.core.security import hash_password
 from app.models.entities import User, Course, Enrollment, TelemetryEvent
+from app.services.course_module_service import backfill_course_modules
 
 FIRST_NAMES = [
     "Aarav", "Ananya", "Rohan", "Priya", "Vikram", "Neha", "Aditya", "Kavya",
@@ -13,13 +14,13 @@ LAST_NAMES = [
     "Sharma", "Verma", "Patel", "Nair", "Reddy", "Gupta", "Singh", "Joshi", "Mehta", "Rao"
 ]
 COHORTS = ["COG-DA-2026-Q4", "COG-AI-2026-Q4", "COG-NT-2026-Q4"]
-
-
 def run_seed():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         if db.query(User).count() > 0:
+            backfill_course_modules(db)
+            db.commit()
             print("Database already seeded.")
             return
 
@@ -39,6 +40,7 @@ def run_seed():
         ]
         db.add_all(courses)
         db.flush()
+        backfill_course_modules(db)
 
         admin = User(
             full_name="Cognis Lead Analyst",

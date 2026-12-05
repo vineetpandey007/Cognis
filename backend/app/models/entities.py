@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Text, Boolean
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Text, Boolean, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -46,6 +46,25 @@ class Course(Base):
     total_modules = Column(Integer, nullable=False, default=6)
 
     enrollments = relationship("Enrollment", back_populates="course", cascade="all, delete-orphan")
+    modules = relationship(
+        "CourseModule",
+        back_populates="course",
+        cascade="all, delete-orphan",
+        order_by="CourseModule.module_number",
+    )
+
+
+class CourseModule(Base):
+    __tablename__ = "course_modules"
+    __table_args__ = (UniqueConstraint("course_id", "module_number"),)
+
+    module_id = Column(Integer, primary_key=True, index=True)
+    course_id = Column(Integer, ForeignKey("courses.course_id"), nullable=False, index=True)
+    module_number = Column(Integer, nullable=False)
+    title = Column(String(160), nullable=False)
+    content_summary = Column(Text, nullable=False)
+
+    course = relationship("Course", back_populates="modules")
 
 
 class Enrollment(Base):

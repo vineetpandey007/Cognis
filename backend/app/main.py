@@ -2,13 +2,20 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import Base, engine, SessionLocal
 from app.api.routes import auth, lms, crm, analytics
+from app.services.course_module_service import backfill_course_modules
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        backfill_course_modules(db)
+        db.commit()
+    finally:
+        db.close()
     yield
 
 

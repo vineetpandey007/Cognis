@@ -73,6 +73,15 @@ class ModuleProgressRequest(BaseModel):
     module_number: int = Field(..., ge=1, le=50)
 
 
+class CourseModuleOut(BaseModel):
+    module_id: int
+    module_number: int
+    title: str
+    content_summary: str
+
+    model_config = {"from_attributes": True}
+
+
 class QuizSubmitRequest(BaseModel):
     course_id: int
     score: float = Field(..., ge=0.0, le=100.0)
@@ -85,6 +94,7 @@ class EnrollmentOut(BaseModel):
     course_title: str
     domain: str
     total_modules: int
+    modules: List[CourseModuleOut]
     modules_completed: int
     completion_pct: float
     avg_quiz_score: float
