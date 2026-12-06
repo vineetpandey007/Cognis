@@ -1,6 +1,12 @@
 from datetime import datetime, timedelta, timezone
+import os
+from pathlib import Path
+import subprocess
+import sys
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.main import app
@@ -26,6 +32,17 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
+EXPECTED_TABLES = {
+    "users",
+    "otp_codes",
+    "revoked_tokens",
+    "courses",
+    "course_modules",
+    "enrollments",
+    "quiz_questions",
+    "telemetry_events",
+    "audit_logs",
+}
 
 
 def setup_module(_module):
@@ -47,6 +64,46 @@ def setup_module(_module):
     backfill_quiz_questions(db)
     db.commit()
     db.close()
+
+
+def test_alembic_upgrade_creates_all_tables(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "migrations.db").replace("\\", "/")
+    database_url = f"sqlite:///{database_path}"
+    monkeypatch.setattr(settings, "DATABASE_URL", database_url)
+    alembic_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+
+    command.upgrade(alembic_config, "head")
+
+    migrated_engine = create_engine(database_url)
+    try:
+        table_names = set(inspect(migrated_engine).get_table_names())
+        assert table_names - {"alembic_version"} == EXPECTED_TABLES
+        assert "alembic_version" in table_names
+    finally:
+        migrated_engine.dispose()
+
+
+def test_seed_preserves_alembic_version_on_fresh_database(tmp_path):
+    database_path = str(tmp_path / "seed.db").replace("\\", "/")
+    database_url = f"sqlite:///{database_path}"
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = database_url
+
+    subprocess.run(
+        [sys.executable, "seed.py"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=environment,
+        check=True,
+    )
+
+    seeded_engine = create_engine(database_url)
+    try:
+        table_names = set(inspect(seeded_engine).get_table_names())
+        assert table_names - {"alembic_version"} == EXPECTED_TABLES
+        with seeded_engine.connect() as connection:
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    finally:
+        seeded_engine.dispose()
 
 
 def test_backfill_course_modules_is_idempotent():

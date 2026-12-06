@@ -1,6 +1,9 @@
 import random
 from datetime import datetime, timezone, timedelta
-from app.core.database import Base, engine, SessionLocal
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
+from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.entities import User, Course, Enrollment, TelemetryEvent
 from app.services.course_module_service import backfill_course_modules
@@ -16,7 +19,8 @@ LAST_NAMES = [
 ]
 COHORTS = ["COG-DA-2026-Q4", "COG-AI-2026-Q4", "COG-NT-2026-Q4"]
 def run_seed():
-    Base.metadata.create_all(bind=engine)
+    alembic_config = Config(str(Path(__file__).resolve().parent / "alembic.ini"))
+    command.upgrade(alembic_config, "head")
     db = SessionLocal()
     try:
         if db.query(User).count() > 0:

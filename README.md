@@ -69,6 +69,7 @@ python -m venv venv
 venv\Scripts\activate.bat
 pip install -r requirements.txt
 copy .env.example .env
+alembic upgrade head
 python seed.py
 pytest -v
 uvicorn app.main:app --reload --port 8000

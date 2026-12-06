@@ -1,8 +1,11 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.core.database import Base, engine, SessionLocal
+from app.core.database import SessionLocal
 from app.api.routes import auth, lms, crm, analytics
 from app.services.course_module_service import backfill_course_modules
 from app.services.lms_service import backfill_quiz_questions
@@ -10,7 +13,9 @@ from app.services.lms_service import backfill_quiz_questions
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    if settings.AUTO_MIGRATE:
+        alembic_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        command.upgrade(alembic_config, "head")
     db = SessionLocal()
     try:
         backfill_course_modules(db)

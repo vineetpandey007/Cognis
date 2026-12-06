@@ -81,7 +81,7 @@ This document details the backend data model, service architecture, REST API end
 1. **Backend (Render Web Service):**
    - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
-   - Start Command: `python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - Start Command: `alembic upgrade head && python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
    - Env Vars: `SECRET_KEY` (32+ random characters), `CORS_ORIGINS` (your Vercel URL, no trailing slash), `COOKIE_SECURE=true` for HTTPS production deployments
 2. **Frontend (Vercel):**
    - Root Directory: `frontend` (Vite preset; `vercel.json` handles SPA rewrites)
