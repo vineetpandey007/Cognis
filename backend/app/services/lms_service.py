@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timezone
 from fastapi import HTTPException, status
-from sqlalchemy import func, update
+from sqlalchemy import Numeric, cast, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.entities import Enrollment, Course, QuizQuestion, TelemetryEvent
@@ -197,11 +197,7 @@ def submit_quiz(db: Session, user_id: int, course_id: int, answers: dict[int, in
         .where(Enrollment.enrollment_id == enrollment.enrollment_id)
         .values(
             quizzes_taken=Enrollment.quizzes_taken + 1,
-            avg_quiz_score=func.round(
-                ((Enrollment.avg_quiz_score * Enrollment.quizzes_taken) + score)
-                / (Enrollment.quizzes_taken + 1),
-                2,
-            ),
+            avg_quiz_score=func.round(cast(((Enrollment.avg_quiz_score * Enrollment.quizzes_taken) + score) / (Enrollment.quizzes_taken + 1), Numeric), 2),
             last_active=datetime.now(timezone.utc),
         )
     )
