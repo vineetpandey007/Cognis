@@ -3,15 +3,20 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import HTTPException, Request, Response
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.main import app
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.database import Base, get_db
+import app.core.database as database
+from app.api.routes import auth as auth_routes
+from app.api.routes.auth import set_auth_cookie
 from app.models.entities import Course, CourseModule, QuizQuestion, RevokedToken, TelemetryEvent, User
 from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
@@ -81,6 +86,79 @@ def test_alembic_upgrade_creates_all_tables(tmp_path, monkeypatch):
         assert "alembic_version" in table_names
     finally:
         migrated_engine.dispose()
+
+
+def test_postgres_engine_normalizes_url_without_sqlite_connect_args(monkeypatch):
+    captured = {}
+
+    def capture_engine(url, **kwargs):
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+
+    monkeypatch.setattr(database, "create_engine", capture_engine)
+    database.create_database_engine("postgres://user:password@localhost/cognis")
+
+    assert captured["url"] == "postgresql://user:password@localhost/cognis"
+    assert "connect_args" not in captured["kwargs"]
+
+
+def test_healthz_reports_database_readiness():
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "connected"}
+
+
+def test_auth_rate_limit_returns_429():
+    payload = {"email": "rate-limit-test@example.com", "password": "incorrect"}
+    responses = [client.post("/api/v1/auth/login", json=payload) for _ in range(11)]
+
+    assert all(response.status_code == 401 for response in responses[:10])
+    assert responses[10].status_code == 429
+
+
+def test_cookie_samesite_none_normalizes_and_forces_secure(monkeypatch):
+    assert Settings(COOKIE_SAMESITE="NoNe", _env_file=None).COOKIE_SAMESITE == "none"
+    monkeypatch.setattr(settings, "COOKIE_SAMESITE", "none")
+    monkeypatch.setattr(settings, "COOKIE_SECURE", False)
+
+    response = Response()
+    set_auth_cookie(response, "test-token")
+    set_cookie = response.headers["set-cookie"].lower()
+
+    assert "samesite=none" in set_cookie
+    assert "; secure" in set_cookie
+
+
+def test_auth_rate_limit_rejects_saturated_ip_before_tracking_identifier(monkeypatch):
+    monkeypatch.setattr(auth_routes, "_auth_attempts", auth_routes.OrderedDict())
+    monkeypatch.setattr(auth_routes, "_last_auth_prune", 0.0)
+    request = Request({"type": "http", "client": ("192.0.2.1", 1234)})
+    for attempt in range(auth_routes._AUTH_RATE_LIMIT_IP_MAX):
+        auth_routes.enforce_auth_rate_limit(request, f"user-{attempt}@example.com")
+    tracked_keys = len(auth_routes._auth_attempts)
+
+    with pytest.raises(HTTPException) as error:
+        auth_routes.enforce_auth_rate_limit(request, "over-limit@example.com")
+
+    assert error.value.status_code == 429
+    assert len(auth_routes._auth_attempts) == tracked_keys
+    assert ("identifier", "over-limit@example.com") not in auth_routes._auth_attempts
+
+
+def test_auth_rate_limit_caps_tracked_keys(monkeypatch):
+    now = auth_routes.monotonic()
+    attempts = auth_routes.OrderedDict(
+        (("identifier", str(index)), (now, 1))
+        for index in range(auth_routes._AUTH_RATE_LIMIT_MAX_KEYS)
+    )
+    monkeypatch.setattr(auth_routes, "_auth_attempts", attempts)
+    monkeypatch.setattr(auth_routes, "_last_auth_prune", now)
+    request = Request({"type": "http", "client": ("192.0.2.2", 1234)})
+
+    auth_routes.enforce_auth_rate_limit(request, "new@example.com")
+
+    assert len(auth_routes._auth_attempts) == auth_routes._AUTH_RATE_LIMIT_MAX_KEYS
 
 
 def test_seed_preserves_alembic_version_on_fresh_database(tmp_path):

@@ -1,4 +1,5 @@
-from typing import List
+from typing import List, Literal, Optional
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +13,13 @@ class Settings(BaseSettings):
     AUTO_MIGRATE: bool = True
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     COOKIE_SECURE: bool = False
+    COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    COOKIE_DOMAIN: Optional[str] = None
+
+    @field_validator("COOKIE_SAMESITE", mode="before")
+    @classmethod
+    def normalize_cookie_samesite(cls, value: object) -> object:
+        return value.lower() if isinstance(value, str) else value
 
     # Genuine Email & OTP Settings
     VERIFY_EMAIL_DNS: bool = True

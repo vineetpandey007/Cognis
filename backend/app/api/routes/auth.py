@@ -1,4 +1,7 @@
 from datetime import datetime, timezone
+from collections import OrderedDict
+from threading import Lock
+from time import monotonic
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,15 +25,60 @@ from app.services import otp_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+# shortcut: in-memory limits reset on restart and are per-process; use shared storage for multi-worker deployments.
+_AUTH_RATE_LIMIT_WINDOW_SECONDS = 60
+_AUTH_RATE_LIMIT_IP_MAX = 60
+_AUTH_RATE_LIMIT_IDENTIFIER_MAX = 10
+_AUTH_RATE_LIMIT_MAX_KEYS = 10_000
+_auth_attempts: OrderedDict[tuple[str, str], tuple[float, int]] = OrderedDict()
+_auth_attempts_lock = Lock()
+_last_auth_prune = 0.0
+
+
+def _record_auth_attempt(key: tuple[str, str], now: float, limit: int) -> bool:
+    window_start, count = _auth_attempts.get(key, (now, 0))
+    if now - window_start >= _AUTH_RATE_LIMIT_WINDOW_SECONDS:
+        window_start, count = now, 0
+    if key not in _auth_attempts and len(_auth_attempts) >= _AUTH_RATE_LIMIT_MAX_KEYS:
+        _auth_attempts.popitem(last=False)
+    count += 1
+    _auth_attempts[key] = (window_start, count)
+    _auth_attempts.move_to_end(key)
+    return count <= limit
+
+
+def enforce_auth_rate_limit(request: Request, identifier: str):
+    global _last_auth_prune
+    now = monotonic()
+    ip_address = request.client.host if request.client else "unknown"
+    with _auth_attempts_lock:
+        if not _record_auth_attempt(("ip", ip_address), now, _AUTH_RATE_LIMIT_IP_MAX):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many authentication attempts")
+
+        if now - _last_auth_prune >= _AUTH_RATE_LIMIT_WINDOW_SECONDS:
+            for key, (window_start, _) in list(_auth_attempts.items()):
+                if now - window_start >= _AUTH_RATE_LIMIT_WINDOW_SECONDS:
+                    del _auth_attempts[key]
+            _last_auth_prune = now
+
+        if not _record_auth_attempt(
+            ("identifier", identifier.strip().lower()),
+            now,
+            _AUTH_RATE_LIMIT_IDENTIFIER_MAX,
+        ):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many authentication attempts")
+
 
 def set_auth_cookie(response: Response, token: str):
+    effective_secure = settings.COOKIE_SECURE or settings.COOKIE_SAMESITE.lower() == "none"
     response.set_cookie(
         key=ACCESS_TOKEN_COOKIE,
         value=token,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        secure=effective_secure,
+        samesite=settings.COOKIE_SAMESITE,
+        domain=settings.COOKIE_DOMAIN,
         path="/",
     )
 
@@ -49,7 +97,8 @@ def authenticate_password(payload: UserLogin, db: Session) -> User:
 
 
 @router.post("/register", response_model=OtpDispatchResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, db: Session = Depends(get_db)):
+def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(request, payload.email)
     genuine_email = validate_genuine_email(payload.email, check_dns=settings.VERIFY_EMAIL_DNS)
 
     existing = db.query(User).filter(User.email == genuine_email).first()
@@ -130,7 +179,8 @@ def verify_email(payload: VerifyOtpPayload, response: Response, db: Session = De
 
 
 @router.post("/login", response_model=TokenResponse, response_model_exclude_none=True)
-def login(payload: UserLogin, response: Response, db: Session = Depends(get_db)):
+def login(payload: UserLogin, request: Request, response: Response, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(request, payload.email)
     user = authenticate_password(payload, db)
     token = create_access_token(subject=str(user.user_id), role=user.role)
     set_auth_cookie(response, token)
@@ -138,14 +188,18 @@ def login(payload: UserLogin, response: Response, db: Session = Depends(get_db))
 
 
 @router.post("/token", response_model=TokenResponse, response_model_exclude_none=True)
-def create_bearer_token(payload: UserLogin, db: Session = Depends(get_db)):
+def create_bearer_token(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(request, payload.email)
     user = authenticate_password(payload, db)
     token = create_access_token(subject=str(user.user_id), role=user.role)
     return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user))
 
 
+@router.post("/forgot-password", response_model=OtpDispatchResponse)
+@router.post("/resend-otp", response_model=OtpDispatchResponse)
 @router.post("/otp/request", response_model=OtpDispatchResponse)
-def request_otp(payload: OtpRequestPayload, db: Session = Depends(get_db)):
+def request_otp(payload: OtpRequestPayload, request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(request, payload.email)
     norm_email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == norm_email).first()
     if not user:
@@ -216,12 +270,14 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
             pass
     db.commit()
 
+    effective_secure = settings.COOKIE_SECURE or settings.COOKIE_SAMESITE.lower() == "none"
     response.delete_cookie(
         key=ACCESS_TOKEN_COOKIE,
         path="/",
         httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        secure=effective_secure,
+        samesite=settings.COOKIE_SAMESITE,
+        domain=settings.COOKIE_DOMAIN,
     )
     return {"message": "Logged out"}
 

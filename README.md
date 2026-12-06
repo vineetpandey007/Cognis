@@ -77,6 +77,13 @@ uvicorn app.main:app --reload --port 8000
 - Health Check: `http://localhost:8000/health`
 - Interactive Swagger Docs: `http://localhost:8000/docs`
 
+### Production Behind a Reverse Proxy
+Set `FORWARDED_ALLOW_IPS` to your provider's trusted proxy IPs/CIDRs, then start Uvicorn with:
+```sh
+uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips "$FORWARDED_ALLOW_IPS"
+```
+Do not use `*` unless every request is guaranteed to come through a trusted proxy.
+
 ### 2. Frontend UI (Open a second Command Prompt)
 ```cmd
 cd frontend

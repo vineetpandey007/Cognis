@@ -2,8 +2,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from alembic import command
 from alembic.config import Config
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.api.routes import auth, lms, crm, analytics
@@ -45,3 +47,13 @@ app.include_router(analytics.router, prefix="/api/v1")
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": settings.APP_NAME}
+
+
+@app.get("/healthz")
+def readiness_check():
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {"status": "ok", "database": "connected"}
