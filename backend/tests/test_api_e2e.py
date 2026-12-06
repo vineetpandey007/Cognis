@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
+from unittest.mock import MagicMock
 from alembic import command
 from alembic.config import Config
 from fastapi import HTTPException, Request, Response
@@ -22,6 +23,7 @@ from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
 from app.services.lms_service import backfill_quiz_questions
 from app.core.security import hash_password
+from app.core import mailer
 
 engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -128,6 +130,41 @@ def test_cookie_samesite_none_normalizes_and_forces_secure(monkeypatch):
 
     assert "samesite=none" in set_cookie
     assert "; secure" in set_cookie
+
+
+def test_smtp_email_is_sent_with_tls_and_both_body_formats(monkeypatch):
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.test")
+    monkeypatch.setattr(settings, "SMTP_PORT", 587)
+    monkeypatch.setattr(settings, "SMTP_USER", "smtp-user")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "smtp-password")
+    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "no-reply@example.test")
+    monkeypatch.setattr(settings, "SMTP_USE_TLS", True)
+    smtp_context = MagicMock()
+    smtp_server = smtp_context.__enter__.return_value
+    smtp_factory = MagicMock(return_value=smtp_context)
+    monkeypatch.setattr(mailer.smtplib, "SMTP", smtp_factory)
+
+    assert mailer.send_otp_email("user@example.test", "123456", "verify_email") == "smtp"
+
+    smtp_factory.assert_called_once_with("smtp.example.test", 587, timeout=10)
+    smtp_server.starttls.assert_called_once()
+    smtp_server.login.assert_called_once_with("smtp-user", "smtp-password")
+    message = smtp_server.send_message.call_args.args[0]
+    parts = list(message.iter_parts())
+    assert [part.get_content_type() for part in parts] == ["text/plain", "text/html"]
+    assert "123456" in parts[0].get_content()
+    assert "123456" in parts[1].get_content()
+
+
+def test_smtp_email_falls_back_to_console_when_host_is_unset(monkeypatch, capsys):
+    monkeypatch.setattr(settings, "SMTP_HOST", "")
+    smtp_factory = MagicMock(side_effect=AssertionError("SMTP must not be used"))
+    monkeypatch.setattr(mailer.smtplib, "SMTP", smtp_factory)
+
+    assert mailer.send_otp_email("user@example.test", "654321", "login") == "console_dev"
+
+    smtp_factory.assert_not_called()
+    assert "654321" in capsys.readouterr().out
 
 
 def test_auth_rate_limit_rejects_saturated_ip_before_tracking_identifier(monkeypatch):
