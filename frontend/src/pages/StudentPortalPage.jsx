@@ -3,6 +3,8 @@ import api from '../api/client';
 
 export default function StudentPortalPage() {
   const [courses, setCourses] = useState([]);
+  const [coursesLoading, setCoursesLoading] = useState(true);
+  const [coursesError, setCoursesError] = useState('');
   const [toast, setToast] = useState('');
   const [completingCourses, setCompletingCourses] = useState(new Set());
   const completingCourseIds = useRef(new Set());
@@ -13,12 +15,20 @@ export default function StudentPortalPage() {
   const quizRequestId = useRef(0);
 
   const loadCourses = async () => {
-    const { data } = await api.get('/lms/my-courses');
-    setCourses(data);
+    try {
+      const { data } = await api.get('/lms/my-courses');
+      setCourses(data);
+      setCoursesError('');
+    } catch (error) {
+      setCoursesError(error.response?.data?.detail || 'Could not load your learning tracks. Please try again.');
+      throw error;
+    } finally {
+      setCoursesLoading(false);
+    }
   };
 
   useEffect(() => {
-    loadCourses();
+    loadCourses().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -115,6 +125,16 @@ export default function StudentPortalPage() {
         )}
       </div>
 
+      {coursesLoading ? (
+        <p className="text-sm text-slate-300" role="status">Loading your learning tracks...</p>
+      ) : coursesError ? (
+        <p className="text-sm text-rose-300" role="alert">{coursesError}</p>
+      ) : courses.length === 0 ? (
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-center">
+          <h3 className="font-semibold text-white">No learning tracks yet</h3>
+          <p className="mt-2 text-sm text-slate-400">Your enrolled courses will appear here when they are available.</p>
+        </div>
+      ) : (
       <div className="grid md:grid-cols-2 gap-6">
         {courses.map((c) => (
           <div key={c.enrollment_id} className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
@@ -164,6 +184,7 @@ export default function StudentPortalPage() {
           </div>
         ))}
       </div>
+      )}
 
       {quiz && (
         <section

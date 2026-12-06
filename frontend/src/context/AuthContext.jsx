@@ -3,19 +3,24 @@ import api from '../api/client';
 
 const AuthContext = createContext(null);
 
+const normalizeRole = (role) => {
+  const normalized = role?.trim().toLowerCase();
+  return normalized === 'learner' ? 'student' : normalized;
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const applySession = (data) => {
-    const profile = { user_id: data.user_id, full_name: data.full_name, role: data.role };
+    const profile = { user_id: data.user_id, full_name: data.full_name, role: normalizeRole(data.role) };
     setUser(profile);
     return profile;
   };
 
   useEffect(() => {
     api.get('/auth/me')
-      .then(({ data }) => setUser((current) => current || data))
+      .then(({ data }) => setUser((current) => current || { ...data, role: normalizeRole(data.role) }))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
