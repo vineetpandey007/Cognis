@@ -195,7 +195,7 @@ export default function LoginPage() {
               onClick={() => switchMode(tab.id)}
               className={`py-1.5 rounded-lg text-xs font-medium transition ${
                 mode === tab.id || (tab.id === 'register' && mode === 'verify_email')
-                  ? 'bg-cyan-500 text-slate-950 font-semibold'
+                  ? 'bg-slate-800 text-slate-300 font-semibold'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
