@@ -38,6 +38,13 @@ export default function LoginPage() {
     return detail || 'Unable to connect to Cognis API';
   };
 
+  const parseOtpDispatchError = (err) => {
+    if (err.response?.status === 502 || err.response?.status === 503) {
+      return err.response?.data?.detail || 'OTP email delivery is unavailable. Please try again later.';
+    }
+    return parseError(err);
+  };
+
   const switchMode = (next) => {
     setMode(next);
     setError('');
@@ -90,7 +97,7 @@ export default function LoginPage() {
           : data.message
       );
     } catch (err) {
-      setError(parseError(err));
+      setError(parseOtpDispatchError(err));
     } finally {
       setLoading(false);
     }
@@ -113,7 +120,7 @@ export default function LoginPage() {
           : data.message
       );
     } catch (err) {
-      setError(parseError(err));
+      setError(parseOtpDispatchError(err));
     } finally {
       setLoading(false);
     }
