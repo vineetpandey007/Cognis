@@ -132,38 +132,68 @@ def test_cookie_samesite_none_normalizes_and_forces_secure(monkeypatch):
     assert "; secure" in set_cookie
 
 
-def test_smtp_email_is_sent_with_tls_and_both_body_formats(monkeypatch):
-    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.test")
-    monkeypatch.setattr(settings, "SMTP_PORT", 587)
-    monkeypatch.setattr(settings, "SMTP_USER", "smtp-user")
-    monkeypatch.setattr(settings, "SMTP_PASSWORD", "smtp-password")
-    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "no-reply@example.test")
-    monkeypatch.setattr(settings, "SMTP_USE_TLS", True)
-    smtp_context = MagicMock()
-    smtp_server = smtp_context.__enter__.return_value
-    smtp_factory = MagicMock(return_value=smtp_context)
-    monkeypatch.setattr(mailer.smtplib, "SMTP", smtp_factory)
+def test_brevo_email_sends_both_body_formats(monkeypatch):
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "brevo-test-key")
+    monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "no-reply@example.test")
+    monkeypatch.setattr(settings, "MAIL_FROM_NAME", "Cognis")
+    monkeypatch.setattr(settings, "OTP_EXPIRE_MINUTES", 10)
+    response = MagicMock()
+    monkeypatch.setattr(mailer.httpx, "post", MagicMock(return_value=response))
 
-    assert mailer.send_otp_email("user@example.test", "123456", "verify_email") == "smtp"
+    assert mailer.send_otp_email("user@example.test", "123456", "verify_email") == "brevo"
 
-    smtp_factory.assert_called_once_with("smtp.example.test", 587, timeout=10)
-    smtp_server.starttls.assert_called_once()
-    smtp_server.login.assert_called_once_with("smtp-user", "smtp-password")
-    message = smtp_server.send_message.call_args.args[0]
-    parts = list(message.iter_parts())
-    assert [part.get_content_type() for part in parts] == ["text/plain", "text/html"]
-    assert "123456" in parts[0].get_content()
-    assert "123456" in parts[1].get_content()
+    mailer.httpx.post.assert_called_once()
+    request = mailer.httpx.post.call_args
+    assert request.args[0] == "https://api.brevo.com/v3/smtp/email"
+    assert request.kwargs["timeout"] == 10
+    assert request.kwargs["headers"]["api-key"] == "brevo-test-key"
+    payload = request.kwargs["json"]
+    assert payload["to"] == [{"email": "user@example.test"}]
+    assert "Email Verification" in payload["textContent"]
+    assert "expires in 10 minutes" in payload["textContent"]
+    assert "123456" in payload["textContent"]
+    assert "123456" in payload["htmlContent"]
+    response.raise_for_status.assert_called_once()
 
 
-def test_smtp_email_falls_back_to_console_when_host_is_unset(monkeypatch, capsys):
-    monkeypatch.setattr(settings, "SMTP_HOST", "")
-    smtp_factory = MagicMock(side_effect=AssertionError("SMTP must not be used"))
-    monkeypatch.setattr(mailer.smtplib, "SMTP", smtp_factory)
+def test_otp_email_requires_delivery_configuration(monkeypatch, capsys):
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
+    monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "")
+    monkeypatch.setattr(settings, "OTP_DEV_MODE", False)
+    post = MagicMock(side_effect=AssertionError("Brevo must not be called"))
+    monkeypatch.setattr(mailer.httpx, "post", post)
+
+    with pytest.raises(HTTPException) as error:
+        mailer.send_otp_email("user@example.test", "654321", "login")
+
+    assert error.value.status_code == 503
+    assert "BREVO_API_KEY and MAIL_FROM_EMAIL" in error.value.detail
+    post.assert_not_called()
+    assert "654321" not in capsys.readouterr().out
+
+
+def test_brevo_rejection_returns_gateway_error(monkeypatch):
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "brevo-test-key")
+    monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "no-reply@example.test")
+    response = MagicMock()
+    response.raise_for_status.side_effect = mailer.httpx.HTTPStatusError(
+        "provider rejected request", request=MagicMock(), response=MagicMock()
+    )
+    monkeypatch.setattr(mailer.httpx, "post", MagicMock(return_value=response))
+
+    with pytest.raises(HTTPException) as error:
+        mailer.send_otp_email("user@example.test", "654321", "login")
+
+    assert error.value.status_code == 502
+    assert "email delivery failed" in error.value.detail
+
+
+def test_otp_dev_mode_is_explicitly_opt_in(monkeypatch, capsys):
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
+    monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "")
+    monkeypatch.setattr(settings, "OTP_DEV_MODE", True)
 
     assert mailer.send_otp_email("user@example.test", "654321", "login") == "console_dev"
-
-    smtp_factory.assert_not_called()
     assert "654321" in capsys.readouterr().out
 
 
@@ -292,6 +322,7 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
         json={"full_name": "Student One", "email": "s1@gmail.com", "password": "Strong@123", "role": "student"},
     )
     assert s_reg.status_code == 201
+    assert captured_otps[("s1@gmail.com", "verify_email")] not in s_reg.text
     assert client.post("/api/v1/auth/login", json={"email": "s1@gmail.com", "password": "Strong@123"}).status_code == 403
 
     s_ver = client.post(
