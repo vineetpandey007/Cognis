@@ -51,10 +51,10 @@ export default function AnalystDashboardPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={summary.stage_funnel}>
-                <XAxis dataKey="stage" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b' }} />
-                <Bar dataKey="count" name="Candidates" fill="#22d3ee" radius={[6, 6, 0, 0]} />
+                <XAxis dataKey="stage" stroke="var(--text-muted)" fontSize={12} />
+                <YAxis stroke="var(--text-muted)" fontSize={12} />
+                <Tooltip contentStyle={{ backgroundColor: 'var(--surface-raised)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+                <Bar dataKey="count" name="Candidates" fill="#777777" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -65,12 +65,12 @@ export default function AnalystDashboardPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={summary.cohort_breakdown}>
-                <XAxis dataKey="cohort" stroke="#94a3b8" fontSize={11} />
-                <YAxis stroke="#94a3b8" fontSize={12} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b' }} />
+                <XAxis dataKey="cohort" stroke="var(--text-muted)" fontSize={11} />
+                <YAxis stroke="var(--text-muted)" fontSize={12} />
+                <Tooltip contentStyle={{ backgroundColor: 'var(--surface-raised)', borderColor: 'var(--border)', color: 'var(--text)' }} />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="avg_completion" name="Completion %" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="avg_score" name="Quiz Avg %" fill="#34d399" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="avg_completion" name="Completion %" fill="#777777" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="avg_score" name="Quiz Avg %" fill="#bbbbbb" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

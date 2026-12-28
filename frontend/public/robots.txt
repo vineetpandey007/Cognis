@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Disallow: /learn
+Disallow: /analytics
+Disallow: /crm
+
+Sitemap: https://cognis-liard.vercel.app/sitemap.xml
