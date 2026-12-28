@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -11,6 +11,31 @@ const PASSWORD_RULES = [
   { label: 'Symbol', test: (p) => /[^A-Za-z0-9\s]/.test(p) },
 ];
 
+const modeToTab = {
+  login: 'password',
+  otp_login: 'otp',
+  register: 'register',
+  forgot: 'reset',
+};
+
+function getSafeNextPath(value) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /[\u0000-\u001f]/.test(value)) {
+    return null;
+  }
+  const rawPath = value.split(/[?#]/, 1)[0];
+  try {
+    const decodedPath = decodeURIComponent(rawPath);
+    if (decodedPath.startsWith('//') || decodedPath.includes('\\') || /[\u0000-\u001f]/.test(decodedPath)) {
+      return null;
+    }
+    const target = new URL(value, window.location.origin);
+    if (target.origin !== window.location.origin) return null;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export default function LoginPage() {
   const [mode, setMode] = useState('login');
   const [fullName, setFullName] = useState('');
@@ -19,18 +44,44 @@ export default function LoginPage() {
   const [cohort, setCohort] = useState('COG-DA-2026-Q4');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
   const { user, loading: authLoading, login, loginWithOtp, verifyEmailOtp, resetPassword } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const healthUrl = import.meta.env.PROD
+      ? 'https://cognis-api-0g34.onrender.com/health'
+      : api.defaults.baseURL.replace(/\/api\/v1\/?$/, '/health');
+    fetch(healthUrl, { credentials: 'omit' }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const tab = new URLSearchParams(location.search).get('tab');
+    const tabToMode = { password: 'login', otp: 'otp_login', register: 'register', reset: 'forgot' };
+    setMode(tabToMode[tab] || 'login');
+  }, [location.search]);
+
+  useEffect(() => {
+    if (!cooldown) return undefined;
+    const timer = window.setTimeout(() => setCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   useEffect(() => {
     if (!authLoading && user) {
-      navigate(user.role === 'analyst_admin' ? '/analytics' : '/learn', { replace: true });
+      const requestedPath = new URLSearchParams(location.search).get('next')
+        || (location.state?.from ? `${location.state.from.pathname || ''}${location.state.from.search || ''}${location.state.from.hash || ''}` : null);
+      navigate(
+        getSafeNextPath(requestedPath) || (user.role === 'analyst_admin' ? '/analytics' : '/learn'),
+        { replace: true }
+      );
     }
-  }, [authLoading, navigate, user]);
+  }, [authLoading, location, navigate, user]);
 
   const parseError = (err) => {
     const detail = err.response?.data?.detail;
@@ -51,10 +102,17 @@ export default function LoginPage() {
     setInfo('');
     setOtpCode('');
     setOtpSent(false);
+    const params = new URLSearchParams(location.search);
+    params.set('tab', modeToTab[next] || 'password');
+    navigate({ pathname: '/login', search: `?${params.toString()}` }, { replace: true });
   };
 
   const routeByRole = (profile) => {
-    navigate(profile.role === 'analyst_admin' ? '/analytics' : '/learn');
+    const requestedPath = new URLSearchParams(location.search).get('next')
+      || (location.state?.from ? `${location.state.from.pathname || ''}${location.state.from.search || ''}${location.state.from.hash || ''}` : null);
+    navigate(
+      getSafeNextPath(requestedPath) || (profile.role === 'analyst_admin' ? '/analytics' : '/learn')
+    );
   };
 
   const handlePasswordLogin = async (e) => {
@@ -91,6 +149,7 @@ export default function LoginPage() {
       });
       setMode('verify_email');
       setOtpSent(true);
+      setCooldown(30);
       setInfo(
         data.delivery_mode === 'console_dev'
           ? `${data.message} (Dev mode: check your backend terminal for the 6-digit OTP)`
@@ -114,6 +173,7 @@ export default function LoginPage() {
     try {
       const { data } = await api.post('/auth/otp/request', { email, purpose });
       setOtpSent(true);
+      setCooldown(30);
       setInfo(
         data.delivery_mode === 'console_dev'
           ? `${data.message} (Dev mode: check your backend terminal for the 6-digit OTP)`
@@ -160,6 +220,8 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await resetPassword(email, otpCode, password);
+      switchMode('login');
+      setInfo('Your password has been updated. Sign in with your new password.');
     } catch (err) {
       setError(parseError(err));
     } finally {
@@ -171,7 +233,7 @@ export default function LoginPage() {
     'w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none';
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
+    <main id="main-content" className="auth-page min-h-screen flex items-center justify-center px-4 py-10 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/95 p-8 space-y-5 shadow-2xl">
         <div>
           <div className="flex items-center gap-2">
@@ -190,7 +252,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950 p-1 border border-slate-800">
+        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950 p-1 border border-slate-800" aria-label="Sign in options">
           {[
             { id: 'login', label: 'Password' },
             { id: 'otp_login', label: 'Login OTP' },
@@ -280,11 +342,11 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || cooldown > 0}
                   onClick={() => handleRequestOtp('login')}
                   className="px-3.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 text-xs font-medium whitespace-nowrap"
                 >
-                  {otpSent ? 'Resend' : 'Send OTP'}
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : otpSent ? 'Resend' : 'Send OTP'}
                 </button>
               </div>
             </div>
@@ -382,6 +444,9 @@ export default function LoginPage() {
             >
               {loading ? 'Sending Verification OTP...' : 'Register & Send OTP'}
             </button>
+            <p className="text-[11px] text-slate-400 text-center">
+              By registering, you agree to Cognis <Link className="underline underline-offset-2" to="/terms">Terms</Link> and acknowledge the <Link className="underline underline-offset-2" to="/privacy">Privacy notice</Link>.
+            </p>
           </form>
         )}
 
@@ -409,10 +474,11 @@ export default function LoginPage() {
             </button>
             <button
               type="button"
+              disabled={loading || cooldown > 0}
               onClick={() => handleRequestOtp('verify_email')}
-              className="w-full text-xs text-cyan-400 hover:text-cyan-300"
+              className="w-full text-xs text-cyan-400 hover:text-cyan-300 disabled:opacity-50"
             >
-              Resend Verification OTP
+              {cooldown > 0 ? `Resend Verification OTP in ${cooldown}s` : 'Resend Verification OTP'}
             </button>
           </form>
         )}
@@ -432,11 +498,11 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || cooldown > 0}
                   onClick={() => handleRequestOtp('reset_password')}
                   className="px-3.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 text-xs font-medium whitespace-nowrap"
                 >
-                  {otpSent ? 'Resend' : 'Send OTP'}
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : otpSent ? 'Resend' : 'Send OTP'}
                 </button>
               </div>
             </div>
@@ -524,6 +590,6 @@ export default function LoginPage() {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

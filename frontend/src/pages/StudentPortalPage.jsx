@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../api/client';
+import { AnimatePresence, motion, RevealCard } from '../components/MotionPrimitives';
 
 export default function StudentPortalPage() {
   const [courses, setCourses] = useState([]);
@@ -118,11 +119,19 @@ export default function StudentPortalPage() {
           <h2 className="text-2xl font-bold">My Learning Tracks</h2>
           <p className="text-sm text-slate-400">Reach &ge;80% completion &amp; &ge;75% quiz average for automatic Interview_Ready promotion</p>
         </div>
-        {toast && (
-          <div className="text-xs px-3.5 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
-            {toast}
-          </div>
-        )}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              className="glass-pane text-xs px-3.5 py-2 rounded-lg border border-emerald-500/40 text-emerald-300"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {coursesLoading ? (
@@ -130,14 +139,14 @@ export default function StudentPortalPage() {
       ) : coursesError ? (
         <p className="text-sm text-rose-300" role="alert">{coursesError}</p>
       ) : courses.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-center">
+        <div className="glass-pane rounded-xl border border-slate-800 bg-slate-900 p-6 text-center">
           <h3 className="font-semibold text-white">No learning tracks yet</h3>
           <p className="mt-2 text-sm text-slate-400">Your enrolled courses will appear here when they are available.</p>
         </div>
       ) : (
       <div className="grid md:grid-cols-2 gap-6">
         {courses.map((c) => (
-          <div key={c.enrollment_id} className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
+          <RevealCard as="article" key={c.enrollment_id} index={c.enrollment_id} className="glass-pane rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
             <div className="flex justify-between items-start gap-3">
               <div>
                 <span className="text-xs font-semibold text-cyan-400 uppercase tracking-wider">{c.domain}</span>
@@ -181,17 +190,22 @@ export default function StudentPortalPage() {
                 Take Assessment Quiz
               </button>
             </div>
-          </div>
+          </RevealCard>
         ))}
       </div>
       )}
 
+      <AnimatePresence>
       {quiz && (
-        <section
+        <motion.section
           ref={quizPanelRef}
           tabIndex="-1"
           aria-labelledby="quiz-title"
           className="rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 12 }}
+          transition={{ duration: 0.22 }}
         >
           <div className="flex items-start justify-between gap-4">
             <h3 id="quiz-title" className="text-xl font-semibold text-white">
@@ -273,8 +287,9 @@ export default function StudentPortalPage() {
               </div>
             </form>
           )}
-        </section>
+        </motion.section>
       )}
+      </AnimatePresence>
     </div>
   );
 }
