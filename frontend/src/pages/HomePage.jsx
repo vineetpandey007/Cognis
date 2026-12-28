@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import AnalyticsPreview from '../components/AnalyticsPreview';
+import { AnimatePresence, FadeInText, motion, RevealCard, RiseHeading } from '../components/MotionPrimitives';
 
 const tracks = [
   {
@@ -71,27 +73,12 @@ function PortalPreview() {
   );
 }
 
-function AnalyticsMock() {
-  return (
-    <div className="analytics-mock" aria-label="Illustration of learning telemetry, CRM stages, and BI reporting">
-      <div className="mock-heading"><span>LEARNING SIGNALS</span><span>ILLUSTRATIVE WORKFLOW</span></div>
-      <div className="signal-row"><span className="signal-dot" /><span>Quiz attempt</span><span className="signal-code">score · time-on-task</span><Arrow /></div>
-      <div className="signal-row"><span className="signal-dot" /><span>Skill diagnostic</span><span className="signal-code">performance trend</span><Arrow /></div>
-      <div className="pipeline-row"><span>ENROLLED</span><b>→</b><span>SCREENING</span><b>→</b><span>INTERVIEW READY</span></div>
-      <div className="mock-chart" aria-hidden="true">
-        {[30, 45, 37, 64, 50, 78, 60, 92, 70, 84, 55, 74, 62, 100, 79, 91].map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}
-      </div>
-      <div className="mock-chart-labels"><span>ACTIVITY</span><span>COHORT VIEW</span><span>PRIVATE DATA · AUTHORIZED ACCESS</span></div>
-    </div>
-  );
-}
-
 function SectionTitle({ overline, title, copy, id }) {
   return (
     <div className="section-title">
       <span className="eyebrow">{overline}</span>
-      <h2 id={id}>{title}</h2>
-      {copy && <p>{copy}</p>}
+      <RiseHeading id={id}>{title}</RiseHeading>
+      {copy && <FadeInText>{copy}</FadeInText>}
     </div>
   );
 }
@@ -106,8 +93,8 @@ function HomePage() {
       <section className="home-hero navigation-and-wallet-hero-root" aria-label="Cognis introduction">
         <div className="hero-copy">
           <span className="eyebrow hero-label"><i /> LEARNING, CONNECTED TO OUTCOMES</span>
-          <h1>Learning that moves <em>forward.</em></h1>
-          <p>Cognis connects structured learning tracks and quiz telemetry to automated CRM progression and clear BI reporting.</p>
+          <RiseHeading as="h1" immediate>Learning that moves forward.</RiseHeading>
+          <FadeInText>Cognis connects structured learning tracks and quiz telemetry to automated CRM progression and clear BI reporting.</FadeInText>
           <div className="hero-actions">
             <Link className="button button-primary" to={primaryPath}>{user ? 'Open dashboard' : 'Create account'} <Arrow /></Link>
             {!user && <Link className="button button-secondary" to="/login?tab=password">Sign in</Link>}
@@ -121,28 +108,28 @@ function HomePage() {
       <section id="overview" className="content-section overview-section explore-ethereum-root" aria-label="What is Cognis">
         <SectionTitle overline="01 / THE PLATFORM" title="From course delivery to measurable progress." copy="Learning data should do more than sit in a report. Cognis brings the learner experience, assessment signals, lifecycle progression, and business intelligence into one connected flow." />
         <div className="overview-grid">
-          <article className="overview-card"><span>01</span><h3>Deliver learning</h3><p>Organize courses, modules, and assessments into clear learning tracks.</p></article>
-          <article className="overview-card"><span>02</span><h3>Understand performance</h3><p>Turn quiz attempts, scores, and time-on-task into useful skill signals.</p></article>
-          <article className="overview-card"><span>03</span><h3>Move with evidence</h3><p>Connect progress thresholds to CRM stages and BI views for authorized teams.</p></article>
+          <RevealCard as="article" className="overview-card" index={0}><span>01</span><h3>Deliver learning</h3><p>Organize courses, modules, and assessments into clear learning tracks.</p></RevealCard>
+          <RevealCard as="article" className="overview-card" index={1}><span>02</span><h3>Understand performance</h3><p>Turn quiz attempts, scores, and time-on-task into useful skill signals.</p></RevealCard>
+          <RevealCard as="article" className="overview-card" index={2}><span>03</span><h3>Move with evidence</h3><p>Connect progress thresholds to CRM stages and BI views for authorized teams.</p></RevealCard>
         </div>
       </section>
 
       <section id="how-it-works" className="content-section flow-section send-receive-and-swap-root" aria-label="How Cognis works">
         <SectionTitle overline="02 / A CLEAR PATH" title="One flow. No manual handoffs." copy="Each step feeds the next, so learners can focus on the work and teams can act on current signals." />
         <div className="flow-steps">
-          <article><span>01</span><h3>Register &amp; verify</h3><p>Create an account and confirm your email with a one-time code.</p><span className="flow-arrow" aria-hidden="true">→</span></article>
-          <article><span>02</span><h3>Learn &amp; assess</h3><p>Complete track modules and take quizzes that capture learning telemetry.</p><span className="flow-arrow" aria-hidden="true">→</span></article>
-          <article><span>03</span><h3>Progress automatically</h3><p>Learning signals update CRM stages and flow into BI reporting.</p><span className="flow-arrow" aria-hidden="true">→</span></article>
+          <RevealCard as="article" index={0}><span>01</span><h3>Register &amp; verify</h3><p>Create an account and confirm your email with a one-time code.</p><span className="flow-arrow" aria-hidden="true">→</span></RevealCard>
+          <RevealCard as="article" index={1}><span>02</span><h3>Learn &amp; assess</h3><p>Complete track modules and take quizzes that capture learning telemetry.</p><span className="flow-arrow" aria-hidden="true">→</span></RevealCard>
+          <RevealCard as="article" index={2}><span>03</span><h3>Progress automatically</h3><p>Learning signals update CRM stages and flow into BI reporting.</p><span className="flow-arrow" aria-hidden="true">→</span></RevealCard>
         </div>
       </section>
 
       <section className="content-section capability-section wallet-capabilities-root" aria-label="Platform capabilities">
         <SectionTitle overline="03 / BUILT INTO THE PLATFORM" title="The parts work better together." />
         <div className="capability-grid">
-          <article><span className="capability-mark">01</span><h3>Role-based portals</h3><p>Purpose-built learner and Analyst / Admin experiences, protected by role checks.</p></article>
-          <article><span className="capability-mark">02</span><h3>Email OTP</h3><p>Brevo transactional email supports account verification and passwordless access.</p></article>
-          <article><span className="capability-mark">03</span><h3>Live quiz telemetry</h3><p>Capture assessment outcomes and learning activity as they happen.</p></article>
-          <article><span className="capability-mark">04</span><h3>Automated progression</h3><p>Use learning progress to move records through lifecycle stages.</p></article>
+          <RevealCard as="article" className="capability-card" index={0}><span className="capability-mark">01</span><h3>Role-based portals</h3><p>Purpose-built learner and Analyst / Admin experiences, protected by role checks.</p></RevealCard>
+          <RevealCard as="article" className="capability-card" index={1}><span className="capability-mark">02</span><h3>Email OTP</h3><p>Brevo transactional email supports account verification and passwordless access.</p></RevealCard>
+          <RevealCard as="article" className="capability-card" index={2}><span className="capability-mark">03</span><h3>Live quiz telemetry</h3><p>Capture assessment outcomes and learning activity as they happen.</p></RevealCard>
+          <RevealCard as="article" className="capability-card" index={3}><span className="capability-mark">04</span><h3>Automated progression</h3><p>Use learning progress to move records through lifecycle stages.</p></RevealCard>
         </div>
       </section>
 
@@ -150,14 +137,14 @@ function HomePage() {
         <SectionTitle overline="04 / LEARNING TRACKS" title="Start with a track. Build practical momentum." copy="Explore the learning tracks currently configured for Cognis. Your enrolled tracks and progress appear in your learner portal." />
         <div className="track-grid">
           {tracks.map((track, index) => (
-            <article className="track-card" key={track.title}>
+            <RevealCard as="article" className="track-card" index={index} key={track.title}>
               <div className="track-meta"><span>{track.domain}</span><span>TRACK 0{index + 1}</span></div>
               <div className="track-art" aria-hidden="true"><span>{index ? 'AI' : 'SQL'}</span><i /><i /><i /><i /></div>
               <h3>{track.title}</h3>
               <p>{track.description}</p>
               <div className="track-details"><span>{track.level} level</span><span>{track.modules} modules</span></div>
               <Link to="/login?tab=register" className="track-link">Register to start <Arrow /></Link>
-            </article>
+            </RevealCard>
           ))}
         </div>
         <p className="static-note">Track previews are available immediately. Sign in to see your personal enrollments and progress.</p>
@@ -169,9 +156,9 @@ function HomePage() {
         </div>
         <div className="cohort-card">
           <div className="cohort-header"><span>COHORT PULSE</span><span>AUTHORIZED VIEW</span></div>
-          <div className="cohort-row"><span className="cohort-index">A</span><div><b>Track engagement</b><small>Module activity over time</small></div><div className="cohort-bars"><i /><i /><i /><i /><i /></div></div>
-          <div className="cohort-row"><span className="cohort-index">B</span><div><b>Assessment signals</b><small>Quiz participation pattern</small></div><div className="cohort-bars"><i /><i /><i /><i /><i /></div></div>
-          <div className="cohort-row"><span className="cohort-index">C</span><div><b>Progress checkpoints</b><small>Track completion points</small></div><div className="cohort-bars"><i /><i /><i /><i /><i /></div></div>
+          <RevealCard as="div" className="cohort-row" index={0}><span className="cohort-index">A</span><div><b>Track engagement</b><small>Module activity over time</small></div><div className="cohort-bars"><i /><i /><i /><i /><i /></div></RevealCard>
+          <RevealCard as="div" className="cohort-row" index={1}><span className="cohort-index">B</span><div><b>Assessment signals</b><small>Quiz participation pattern</small></div><div className="cohort-bars"><i /><i /><i /><i /><i /></div></RevealCard>
+          <RevealCard as="div" className="cohort-row" index={2}><span className="cohort-index">C</span><div><b>Progress checkpoints</b><small>Track completion points</small></div><div className="cohort-bars"><i /><i /><i /><i /><i /></div></RevealCard>
           <div className="cohort-note">Illustrative interface · No learner data shown</div>
         </div>
       </section>
@@ -179,8 +166,8 @@ function HomePage() {
       <section className="content-section telemetry-section understand-wallet-activity-root" aria-label="Quiz telemetry">
         <div className="telemetry-demo">
           <span className="eyebrow">RAW EVENTS → USEFUL SIGNALS</span>
-          <div className="telemetry-event"><span>quiz_attempt</span><code>answers · score · duration</code></div>
-          <div className="telemetry-event"><span>skill_diagnostic</span><code>topic · accuracy · trend</code></div>
+          <RevealCard as="div" className="telemetry-event" index={0}><span>quiz_attempt</span><code>answers · score · duration</code></RevealCard>
+          <RevealCard as="div" className="telemetry-event" index={1}><span>skill_diagnostic</span><code>topic · accuracy · trend</code></RevealCard>
           <div className="telemetry-output"><span>READABLE DIAGNOSTIC</span><b>Spot strengths. Find the next skill to practice.</b></div>
         </div>
         <div className="telemetry-copy"><SectionTitle overline="06 / HUMAN-READABLE TELEMETRY" title="Make every assessment useful." copy="Quiz attempts, scores, and time-on-task become clear skill diagnostics—helping learners understand what to revisit and teams see where curriculum can improve." />
@@ -191,18 +178,18 @@ function HomePage() {
       <section className="content-section access-section wallet-security-root" aria-label="Authentication and access control">
         <SectionTitle overline="07 / ACCESS BY DESIGN" title="The right access for every role." copy="Authentication and authorization work together to keep each Cognis experience focused and protected." />
         <div className="access-grid">
-          <article><span>01</span><h3>Verify by email</h3><p>Brevo delivers one-time codes for account verification and access flows.</p></article>
-          <article><span>02</span><h3>Choose how to sign in</h3><p>Use a password or request a one-time login code. Resends use a cooldown.</p></article>
-          <article><span>03</span><h3>Role checks at every route</h3><p>Student and Analyst / Admin access is separated before protected tools load.</p></article>
+          <RevealCard as="article" index={0}><span>01</span><h3>Verify by email</h3><p>Brevo delivers one-time codes for account verification and access flows.</p></RevealCard>
+          <RevealCard as="article" index={1}><span>02</span><h3>Choose how to sign in</h3><p>Use a password or request a one-time login code. Resends use a cooldown.</p></RevealCard>
+          <RevealCard as="article" index={2}><span>03</span><h3>Role checks at every route</h3><p>Student and Analyst / Admin access is separated before protected tools load.</p></RevealCard>
         </div>
       </section>
 
       <section className="content-section onboarding-section onboarding-and-wallet-root" aria-label="Guided onboarding">
         <SectionTitle overline="08 / GET STARTED" title="From verified account to first lesson." />
         <div className="onboarding-flow">
-          <span><b>1</b>Create your account</span><i aria-hidden="true" />
-          <span><b>2</b>Confirm your email</span><i aria-hidden="true" />
-          <span><b>3</b>Enter the learner portal</span>
+          <FadeInText as="span" delay={0}><b>1</b>Create your account</FadeInText><i aria-hidden="true" />
+          <FadeInText as="span" delay={0.08}><b>2</b>Confirm your email</FadeInText><i aria-hidden="true" />
+          <FadeInText as="span" delay={0.16}><b>3</b>Enter the learner portal</FadeInText>
         </div>
         <div className="onboarding-cta"><p>Your learning space is ready when you are.</p><Link className="button button-primary" to="/login?tab=register">Create account <Arrow /></Link></div>
       </section>
@@ -210,14 +197,14 @@ function HomePage() {
       <section className="content-section portals-section latest-from-family-root" aria-label="Cognis portals">
         <SectionTitle overline="09 / TWO CONNECTED EXPERIENCES" title="One platform, built around your role." />
         <div className="portal-grid">
-          <article className="portal-card"><span className="portal-number">01 / LEARNER</span><h3>Learner Portal</h3><p>Courses, modules, assessments, and your own learning progress—all in one place.</p><Link className="text-link" to="/login?tab=register">Start learning <Arrow /></Link></article>
-          <article className="portal-card portal-card-dark"><span className="portal-number">02 / ANALYST &amp; ADMIN</span><h3>Analyst &amp; Admin Console</h3><p>Review cohort analytics, track CRM progression, and turn learning signals into action.</p><Link className="text-link" to="/login">Sign in to your console <Arrow /></Link></article>
+          <RevealCard as="article" className="portal-card" index={0}><span className="portal-number">01 / LEARNER</span><h3>Learner Portal</h3><p>Courses, modules, assessments, and your own learning progress—all in one place.</p><Link className="text-link" to="/login?tab=register">Start learning <Arrow /></Link></RevealCard>
+          <RevealCard as="article" className="portal-card portal-card-dark" index={1}><span className="portal-number">02 / ANALYST &amp; ADMIN</span><h3>Analyst &amp; Admin Console</h3><p>Review cohort analytics, track CRM progression, and turn learning signals into action.</p><Link className="text-link" to="/login">Sign in to your console <Arrow /></Link></RevealCard>
         </div>
       </section>
 
       <section id="analytics" className="content-section analytics-section details-and-real-time-root" aria-label="Analytics and CRM">
         <div><SectionTitle overline="10 / ANALYTICS & CRM" title="Signals in. Clear decisions out." copy="Follow the path from quiz telemetry to lifecycle progression and BI dashboards. Teams see patterns they can act on, while learners keep their own space." /></div>
-        <AnalyticsMock />
+        <AnalyticsPreview />
       </section>
 
       <section className="content-section privacy-section protect-your-assets-root" aria-label="Data privacy and reliability">
@@ -227,20 +214,20 @@ function HomePage() {
 
       <section className="content-section pipeline-section organise-your-wallet-root" aria-label="Structured progression">
         <SectionTitle overline="12 / STRUCTURED PROGRESSION" title="Keep tracks and stages in sync." copy="Bring modules, quizzes, cohorts, and CRM lifecycle stages into a shared operating model." />
-        <div className="stage-flow"><span>LEARNING TRACKS</span><i>01</i><b>→</b><span>QUIZ SIGNALS</span><i>02</i><b>→</b><span>CRM STAGES</span><i>03</i><b>→</b><span>BI REPORTING</span></div>
+        <RevealCard className="stage-flow"><span>LEARNING TRACKS</span><i>01</i><b>→</b><span>QUIZ SIGNALS</span><i>02</i><b>→</b><span>CRM STAGES</span><i>03</i><b>→</b><span>BI REPORTING</span></RevealCard>
       </section>
 
       <section className="content-section visibility-section see-everything-clearly-root" aria-label="Unified visibility">
         <SectionTitle overline="13 / ONE SHARED VIEW" title="Clarity for learners. Context for teams." copy="A connected view of the learning lifecycle—without mixing personal progress with administrative reporting." />
-        <div className="visibility-columns"><div><span>FOR LEARNERS</span><h3>Know what’s next.</h3><p>See your courses, progress, and assessment feedback.</p></div><div><span>FOR TEAMS</span><h3>Understand the pattern.</h3><p>Review cohort signals and lifecycle stages through authorized portals.</p></div></div>
+        <div className="visibility-columns"><RevealCard as="div" index={0}><span>FOR LEARNERS</span><h3>Know what’s next.</h3><p>See your courses, progress, and assessment feedback.</p></RevealCard><RevealCard as="div" index={1}><span>FOR TEAMS</span><h3>Understand the pattern.</h3><p>Review cohort signals and lifecycle stages through authorized portals.</p></RevealCard></div>
       </section>
 
       <section className="content-section audience-section friends-of-family-root" aria-label="Who Cognis is built for">
         <SectionTitle overline="14 / MADE FOR THE WORK" title="For people building real capability." />
         <div className="audience-grid">
-          <article><span>01</span><h3>Learners</h3><p>Build skills through structured tracks and feedback from assessments.</p></article>
-          <article><span>02</span><h3>Educators &amp; IT clubs</h3><p>Organize learning cohorts and understand where learners need support.</p></article>
-          <article><span>03</span><h3>Data &amp; business analysts</h3><p>Connect learning signals to lifecycle reporting and clear BI workflows.</p></article>
+          <RevealCard as="article" index={0}><span>01</span><h3>Learners</h3><p>Build skills through structured tracks and feedback from assessments.</p></RevealCard>
+          <RevealCard as="article" index={1}><span>02</span><h3>Educators &amp; IT clubs</h3><p>Organize learning cohorts and understand where learners need support.</p></RevealCard>
+          <RevealCard as="article" index={2}><span>03</span><h3>Data &amp; business analysts</h3><p>Connect learning signals to lifecycle reporting and clear BI workflows.</p></RevealCard>
         </div>
       </section>
 
@@ -250,7 +237,21 @@ function HomePage() {
           {questions.map(({ q, a }, index) => (
             <article className="faq-item" key={q}>
               <h3><button type="button" aria-expanded={openQuestion === index} aria-controls={`faq-answer-${index}`} onClick={() => setOpenQuestion(openQuestion === index ? -1 : index)}>{q}<span aria-hidden="true">{openQuestion === index ? '−' : '+'}</span></button></h3>
-              {openQuestion === index && <div id={`faq-answer-${index}`} className="faq-answer"><p>{a}</p></div>}
+              <AnimatePresence initial={false}>
+                {openQuestion === index && (
+                  <motion.div
+                    id={`faq-answer-${index}`}
+                    className="faq-answer-motion"
+                    key={`faq-answer-${index}`}
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <div className="faq-answer"><p>{a}</p></div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </article>
           ))}
         </div>
@@ -258,8 +259,8 @@ function HomePage() {
 
       <section className="closing-cta explore-family-download-call-root" aria-label="Get started with Cognis">
         <span className="eyebrow">A BETTER WAY TO MOVE FORWARD</span>
-        <h2>Make learning progress visible.</h2>
-        <p>Start a track, measure what matters, and keep the next step clear.</p>
+        <RiseHeading>Make learning progress visible.</RiseHeading>
+        <FadeInText>Start a track, measure what matters, and keep the next step clear.</FadeInText>
         <div className="hero-actions">
           <Link className="button button-light" to={user ? primaryPath : '/login?tab=register'}>{user ? 'Open dashboard' : 'Register'} <Arrow /></Link>
           {!user && <Link className="button button-outline-light" to="/login">Log in</Link>}

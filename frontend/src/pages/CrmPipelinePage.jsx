@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
+import { AnimatePresence, motion, SlidingSegmented } from '../components/MotionPrimitives';
 
 const STAGES = ['Enrolled', 'Screening', 'Interview_Ready', 'Placed'];
 
@@ -30,24 +31,15 @@ export default function CrmPipelinePage() {
           <h2 className="text-2xl font-bold">CRM Placement Pipeline</h2>
           <p className="text-sm text-slate-400">Every stage override is recorded in the immutable audit log</p>
         </div>
-        <div className="flex gap-2">
-          {['ALL', ...STAGES].map((st) => (
-            <button
-              key={st}
-              onClick={() => setStageFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${
-                stageFilter === st
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-                  : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
+        <SlidingSegmented
+          label="CRM stage filter"
+          options={['ALL', ...STAGES]}
+          value={stageFilter}
+          onChange={setStageFilter}
+        />
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">
+      <div className="glass-pane rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
             <tr>
@@ -60,8 +52,9 @@ export default function CrmPipelinePage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
-            {filtered.map((c) => (
-              <tr key={c.enrollment_id} className="hover:bg-slate-800/40">
+            <AnimatePresence mode="popLayout">
+            {filtered.map((c, index) => (
+            <motion.tr key={c.enrollment_id} layout initial={{ opacity: 0.45 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, delay: Math.min(index, 8) * 0.035 }} className="hover:bg-slate-800/40">
                 <td className="p-4">
                   <div className="font-medium text-white">{c.student_name}</div>
                   <div className="text-xs text-slate-400">{c.email}</div>
@@ -81,8 +74,9 @@ export default function CrmPipelinePage() {
                     ))}
                   </select>
                 </td>
-              </tr>
+            </motion.tr>
             ))}
+            </AnimatePresence>
           </tbody>
         </table>
       </div>

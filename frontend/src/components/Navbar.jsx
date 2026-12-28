@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { AnimatePresence, motion } from './MotionPrimitives';
 
 const sections = [
   ['Overview', 'overview'],
@@ -19,20 +21,27 @@ export default function Navbar() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const menuButtonRef = useRef(null);
+  const accountButtonRef = useRef(null);
   const drawerRef = useRef(null);
 
   useEffect(() => {
-    if (!drawerOpen) return undefined;
+    if (!drawerOpen && !accountOpen) return undefined;
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setDrawerOpen(false);
-        menuButtonRef.current?.focus();
+        if (drawerOpen) {
+          setDrawerOpen(false);
+          menuButtonRef.current?.focus();
+        }
+        if (accountOpen) {
+          setAccountOpen(false);
+          accountButtonRef.current?.focus();
+        }
       }
     };
     document.addEventListener('keydown', onKeyDown);
-    drawerRef.current?.querySelector('a, button')?.focus();
+    if (drawerOpen) drawerRef.current?.querySelector('a, button')?.focus();
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [drawerOpen]);
+  }, [accountOpen, drawerOpen]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -81,8 +90,8 @@ export default function Navbar() {
           <Link to="/" className="wordmark" aria-label="Cognis home">Cognis<span aria-hidden="true">.</span></Link>
           <div className="nav-links">{sectionLinks()}</div>
           <div className="nav-actions">
-            <button type="button" className="icon-button theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
-              {theme === 'dark' ? '☼' : '◐'}
+            <button type="button" className="icon-button theme-toggle" onClick={(event) => toggleTheme({ x: event.clientX, y: event.clientY })} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+              {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
             {user ? (
               <>
@@ -90,13 +99,32 @@ export default function Navbar() {
                   {user.role === 'analyst_admin' ? 'Open dashboard' : 'Go to learning'}
                 </Link>
                 {user.role === 'analyst_admin' && <Link className="nav-optional" to="/crm" aria-current={location.pathname === '/crm' ? 'page' : undefined}>CRM</Link>}
-                <details className="account-menu" open={accountOpen} onToggle={(event) => setAccountOpen(event.currentTarget.open)}>
-                  <summary aria-label="Account menu">{user.full_name?.split(' ')[0] || 'Account'}</summary>
-                  <div className="account-popover">
-                    <span className="muted">{user.role === 'analyst_admin' ? 'Analyst / Admin' : 'Student'}</span>
-                    <button type="button" onClick={handleSignOut}>Sign out</button>
-                  </div>
-                </details>
+                <div className="account-menu">
+                  <button
+                    ref={accountButtonRef}
+                    type="button"
+                    className="account-menu-trigger"
+                    aria-label="Account menu"
+                    aria-expanded={accountOpen}
+                    onClick={() => setAccountOpen((open) => !open)}
+                  >
+                    {user.full_name?.split(' ')[0] || 'Account'} <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                  <AnimatePresence>
+                    {accountOpen && (
+                      <motion.div
+                        className="account-popover"
+                        initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                        transition={{ duration: 0.18 }}
+                      >
+                        <span className="muted">{user.role === 'analyst_admin' ? 'Analyst / Admin' : 'Student'}</span>
+                        <button type="button" onClick={handleSignOut}>Sign out</button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </>
             ) : (
               <>
@@ -112,13 +140,22 @@ export default function Navbar() {
             aria-label={drawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={drawerOpen}
             aria-controls="mobile-navigation"
-            onClick={() => setDrawerOpen((open) => !open)}
+            onClick={() => drawerOpen ? closeDrawer() : setDrawerOpen(true)}
           >
-            <span aria-hidden="true">{drawerOpen ? '×' : '☰'}</span>
+            {drawerOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
           </button>
         </nav>
+        <AnimatePresence>
         {drawerOpen && (
-          <div id="mobile-navigation" ref={drawerRef} className="mobile-drawer">
+          <motion.div
+            id="mobile-navigation"
+            ref={drawerRef}
+            className="mobile-drawer mobile-drawer-motion"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          >
             {sectionLinks('drawer-link')}
             {user ? (
               <>
@@ -132,9 +169,12 @@ export default function Navbar() {
                 <Link className="button button-primary" to="/login?tab=register">Register</Link>
               </>
             )}
-            <button className="drawer-link" type="button" onClick={toggleTheme}>Switch to {theme === 'dark' ? 'light' : 'dark'} theme</button>
-          </div>
+            <button className="drawer-link" type="button" onClick={(event) => toggleTheme({ x: event.clientX, y: event.clientY })}>
+              {theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            </button>
+          </motion.div>
         )}
+        </AnimatePresence>
       </header>
     </>
   );

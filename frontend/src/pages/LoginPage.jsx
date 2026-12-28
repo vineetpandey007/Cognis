@@ -22,7 +22,12 @@ function getSafeNextPath(value) {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /[\u0000-\u001f]/.test(value)) {
     return null;
   }
+  const rawPath = value.split(/[?#]/, 1)[0];
   try {
+    const decodedPath = decodeURIComponent(rawPath);
+    if (decodedPath.startsWith('//') || decodedPath.includes('\\') || /[\u0000-\u001f]/.test(decodedPath)) {
+      return null;
+    }
     const target = new URL(value, window.location.origin);
     if (target.origin !== window.location.origin) return null;
     return `${target.pathname}${target.search}${target.hash}`;

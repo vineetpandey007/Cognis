@@ -10,6 +10,7 @@ import LoginPage from './pages/LoginPage';
 import StudentPortalPage from './pages/StudentPortalPage';
 import AnalystDashboardPage from './pages/AnalystDashboardPage';
 import CrmPipelinePage from './pages/CrmPipelinePage';
+import { MotionConfig, ScrollProgressBar } from './components/MotionPrimitives';
 
 function rolePath(user) {
   return user?.role === 'analyst_admin' ? '/analytics' : '/learn';
@@ -112,12 +113,15 @@ function RouteShell() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <ThemeProvider>
-        <AuthProvider>
-          <BrowserRouter><RouteShell /></BrowserRouter>
-        </AuthProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ScrollProgressBar />
+      <ErrorBoundary>
+        <ThemeProvider>
+          <AuthProvider>
+            <BrowserRouter><RouteShell /></BrowserRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
