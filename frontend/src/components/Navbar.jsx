@@ -44,13 +44,33 @@ export default function Navbar() {
     menuButtonRef.current?.focus();
   };
   const handleSignOut = async () => {
-    await logout();
-    setAccountOpen(false);
+    try {
+      await logout();
+    } finally {
+      setAccountOpen(false);
+      if (drawerOpen) closeDrawer();
+      else setDrawerOpen(false);
+    }
+  };
+  const handleSectionLinkClick = (event, id) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    setDrawerOpen(false);
+    if (location.pathname === '/' && location.hash === `#${id}`) {
+      event.preventDefault();
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
   };
   const sectionLinks = (className = '') => sections.map(([label, id]) => (
-    <a key={id} href={`/#${id}`} className={className} aria-current={location.pathname === '/' && location.hash === `#${id}` ? 'page' : undefined}>
+    <Link
+      key={id}
+      to={`/#${id}`}
+      className={className}
+      aria-current={location.pathname === '/' && location.hash === `#${id}` ? 'page' : undefined}
+      onClick={(event) => handleSectionLinkClick(event, id)}
+    >
       {label}
-    </a>
+    </Link>
   ));
 
   return (
@@ -70,7 +90,6 @@ export default function Navbar() {
                   {user.role === 'analyst_admin' ? 'Open dashboard' : 'Go to learning'}
                 </Link>
                 {user.role === 'analyst_admin' && <Link className="nav-optional" to="/crm" aria-current={location.pathname === '/crm' ? 'page' : undefined}>CRM</Link>}
-                {user.role === 'analyst_admin' && <Link className="nav-optional" to="/learn" aria-current={location.pathname === '/learn' ? 'page' : undefined}>Learning</Link>}
                 <details className="account-menu" open={accountOpen} onToggle={(event) => setAccountOpen(event.currentTarget.open)}>
                   <summary aria-label="Account menu">{user.full_name?.split(' ')[0] || 'Account'}</summary>
                   <div className="account-popover">
@@ -105,7 +124,6 @@ export default function Navbar() {
               <>
                 <Link className="drawer-link" to={user.role === 'analyst_admin' ? '/analytics' : '/learn'}>{user.role === 'analyst_admin' ? 'Open dashboard' : 'Go to learning'}</Link>
                 {user.role === 'analyst_admin' && <Link className="drawer-link" to="/crm">CRM</Link>}
-                {user.role === 'analyst_admin' && <Link className="drawer-link" to="/learn">Learning</Link>}
                 <button className="drawer-link" type="button" onClick={handleSignOut}>Sign out</button>
               </>
             ) : (

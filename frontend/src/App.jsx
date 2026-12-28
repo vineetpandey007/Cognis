@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -52,9 +53,33 @@ function NotFoundPage() {
   );
 }
 
+function ScrollToHash() {
+  const { pathname, hash, key } = useLocation();
+
+  useEffect(() => {
+    if (!hash) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return undefined;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(hash.slice(1));
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hash, key, pathname]);
+
+  return null;
+}
+
 function RouteShell() {
+  const { pathname } = useLocation();
+  const isPublicRoute = ['/', '/privacy', '/terms'].includes(pathname.replace(/\/+$/, '') || '/');
+
   return (
     <>
+      <ScrollToHash />
       <Navbar />
       <Routes>
         <Route path="/" element={<HomePage />} />
@@ -69,16 +94,18 @@ function RouteShell() {
         <Route path="/crm" element={<ProtectedRoute allowedRole="analyst_admin"><CrmPipelinePage /></ProtectedRoute>} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <div><Link to="/" className="wordmark">Cognis<span aria-hidden="true">.</span></Link><p>Learning, assessment, and analytics in one connected platform.</p></div>
-          <div className="footer-column"><strong>Platform</strong><a href="/#overview">Overview</a><a href="/#tracks">Learning tracks</a><a href="/#analytics">Analytics</a></div>
-          <div className="footer-column"><strong>Access</strong><Link to="/login?tab=password">Log in</Link><Link to="/login?tab=otp">Login OTP</Link><Link to="/login?tab=register">Register</Link><Link to="/login?tab=reset">Forgot password</Link></div>
-          <div className="footer-column"><strong>Legal</strong><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div>
-          <div className="footer-column"><strong>Support</strong><a href="mailto:cognislms@duck.com">cognislms@duck.com</a></div>
-        </div>
-        <div className="footer-bottom"><span>© {new Date().getFullYear()} Cognis</span><span>Built for learning that moves forward.</span></div>
-      </footer>
+      {isPublicRoute && (
+        <footer className="site-footer">
+          <div className="footer-inner">
+            <div><Link to="/" className="wordmark">Cognis<span aria-hidden="true">.</span></Link><p>Learning, assessment, and analytics in one connected platform.</p></div>
+            <div className="footer-column"><strong>Platform</strong><Link to="/#overview">Overview</Link><Link to="/#tracks">Learning tracks</Link><Link to="/#analytics">Analytics</Link></div>
+            <div className="footer-column"><strong>Access</strong><Link to="/login?tab=password">Log in</Link><Link to="/login?tab=otp">Login OTP</Link><Link to="/login?tab=register">Register</Link><Link to="/login?tab=reset">Forgot password</Link></div>
+            <div className="footer-column"><strong>Legal</strong><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div>
+            <div className="footer-column"><strong>Support</strong><a href="mailto:cognislms@duck.com">cognislms@duck.com</a></div>
+          </div>
+          <div className="footer-bottom"><span>© {new Date().getFullYear()} Cognis</span><span>Built for learning that moves forward.</span></div>
+        </footer>
+      )}
     </>
   );
 }

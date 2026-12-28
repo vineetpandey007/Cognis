@@ -1,5 +1,4 @@
 import { Component } from 'react';
-import { Link } from 'react-router-dom';
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -18,7 +17,7 @@ export default class ErrorBoundary extends Component {
           <p className="eyebrow">Cognis</p>
           <h1>Something went wrong.</h1>
           <p>We couldn’t load this page. Return home and try again.</p>
-          <Link className="button button-primary" to="/">Go to home</Link>
+          <a className="button button-primary" href="/">Go to home</a>
         </main>
       );
     }
