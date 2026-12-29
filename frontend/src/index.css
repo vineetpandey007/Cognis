@@ -480,6 +480,13 @@ button { color: inherit; }
 :root[data-theme="light"] .auth-page select { background: #ffffff !important; color: #111111 !important; border-color: #bdbdbd !important; }
 :root[data-theme="light"] .auth-page input::placeholder { color: #666666 !important; }
 :root[data-theme="dark"] .auth-page .bg-cyan-500 { background-color: #f2f2f2 !important; color: #111111 !important; }
+:root[data-theme="dark"] .auth-page button.otp-login-request {
+  border-color: #287887 !important;
+  background-color: #12323a !important;
+  color: #a5f3fc !important;
+}
+:root[data-theme="dark"] .auth-page button.otp-login-request:hover:not(:disabled) { background-color: #19454d !important; }
+:root[data-theme="dark"] .auth-page button.otp-login-request:disabled { opacity: 0.55; cursor: not-allowed; }
 :root[data-theme="dark"] .auth-page .text-cyan-400,
 :root[data-theme="dark"] .auth-page .text-cyan-300 { color: #dddddd !important; }
 :root[data-theme="dark"] .auth-page .bg-cyan-500:hover { background-color: #d5d5d5 !important; }
