@@ -391,7 +391,7 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Genuine Email Address (Verified via OTP)</label>
+              <label className="block text-xs text-slate-400 mb-1">Email Address</label>
               <input
                 type="email"
                 placeholder="yourname@gmail.com"
@@ -402,7 +402,7 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Cohort</label>
+              <label className="block text-xs text-slate-400 mb-1">Domain</label>
               <select value={cohort} onChange={(e) => setCohort(e.target.value)} className={inputCls}>
                 <option value="COG-DA-2026-Q4">Data Analytics — Q4 2026</option>
                 <option value="COG-AI-2026-Q4">Applied AI — Q4 2026</option>
@@ -568,27 +568,6 @@ export default function LoginPage() {
           </form>
         )}
 
-        {mode === 'login' && (
-          <div className="pt-3 border-t border-slate-800">
-            <p className="text-[11px] text-slate-500 mb-2 text-center">Quick-Fill Demo Accounts</p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => { setEmail('admin@cognis.dev'); setPassword('Admin@1234'); }}
-                className="flex-1 text-xs py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
-              >
-                Analyst / Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => { setEmail('student@cognis.dev'); setPassword('Student@1234'); }}
-                className="flex-1 text-xs py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
-              >
-                Learner Portal
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </main>
   );
