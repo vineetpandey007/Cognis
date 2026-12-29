@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 const ThemeContext = createContext(null);
 const STORAGE_KEY = 'cognis_theme';
@@ -44,9 +45,11 @@ export function ThemeProvider({ children }) {
     let transition;
     try {
       transition = startViewTransition(() => {
-        document.documentElement.dataset.theme = nextTheme;
-        document.documentElement.classList.toggle('dark', nextTheme === 'dark');
-        setTheme(nextTheme);
+        flushSync(() => {
+          document.documentElement.dataset.theme = nextTheme;
+          document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+          setTheme(nextTheme);
+        });
       });
     } catch {
       document.documentElement.style.removeProperty('--theme-wipe-x');
