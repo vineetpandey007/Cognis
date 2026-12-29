@@ -247,9 +247,6 @@ export default function LoginPage() {
             {mode === 'verify_email' && 'Verify Your Email'}
             {mode === 'forgot' && 'Reset Your Password'}
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Unified LMS, Placement CRM &amp; Cohort Telemetry · Verified Credentials Only
-          </p>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950 p-1 border border-slate-800" aria-label="Sign in options">
