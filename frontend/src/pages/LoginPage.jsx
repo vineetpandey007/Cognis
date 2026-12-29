@@ -341,7 +341,7 @@ export default function LoginPage() {
                   type="button"
                   disabled={loading || cooldown > 0}
                   onClick={() => handleRequestOtp('login')}
-                  className="otp-login-request px-3.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 text-xs font-medium whitespace-nowrap"
+                  className="px-3.5 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition disabled:opacity-50 whitespace-nowrap"
                 >
                   {cooldown > 0 ? `Resend in ${cooldown}s` : otpSent ? 'Resend' : 'Send OTP'}
                 </button>
