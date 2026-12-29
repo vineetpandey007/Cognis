@@ -90,7 +90,7 @@ export default function Navbar() {
           <Link to="/" className="wordmark" aria-label="Cognis home">Cognis<span aria-hidden="true">.</span></Link>
           <div className="nav-links">{sectionLinks()}</div>
           <div className="nav-actions">
-            <button type="button" className="icon-button theme-toggle" onClick={(event) => toggleTheme({ x: event.clientX, y: event.clientY })} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+            <button type="button" className="icon-button theme-toggle" onClick={() => toggleTheme()} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} aria-pressed={theme === 'dark'}>
               {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
             {user ? (

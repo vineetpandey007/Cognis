@@ -247,9 +247,6 @@ export default function LoginPage() {
             {mode === 'verify_email' && 'Verify Your Email'}
             {mode === 'forgot' && 'Reset Your Password'}
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Unified LMS, Placement CRM &amp; Cohort Telemetry · Verified Credentials Only
-          </p>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950 p-1 border border-slate-800" aria-label="Sign in options">
@@ -344,7 +341,7 @@ export default function LoginPage() {
                   type="button"
                   disabled={loading || cooldown > 0}
                   onClick={() => handleRequestOtp('login')}
-                  className="px-3.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 text-xs font-medium whitespace-nowrap"
+                  className="px-3.5 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition disabled:opacity-50 whitespace-nowrap"
                 >
                   {cooldown > 0 ? `Resend in ${cooldown}s` : otpSent ? 'Resend' : 'Send OTP'}
                 </button>
@@ -391,7 +388,7 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Genuine Email Address (Verified via OTP)</label>
+              <label className="block text-xs text-slate-400 mb-1">Email Address</label>
               <input
                 type="email"
                 placeholder="yourname@gmail.com"
@@ -402,7 +399,7 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Cohort</label>
+              <label className="block text-xs text-slate-400 mb-1">Domain</label>
               <select value={cohort} onChange={(e) => setCohort(e.target.value)} className={inputCls}>
                 <option value="COG-DA-2026-Q4">Data Analytics — Q4 2026</option>
                 <option value="COG-AI-2026-Q4">Applied AI — Q4 2026</option>
@@ -568,27 +565,6 @@ export default function LoginPage() {
           </form>
         )}
 
-        {mode === 'login' && (
-          <div className="pt-3 border-t border-slate-800">
-            <p className="text-[11px] text-slate-500 mb-2 text-center">Quick-Fill Demo Accounts</p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => { setEmail('admin@cognis.dev'); setPassword('Admin@1234'); }}
-                className="flex-1 text-xs py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
-              >
-                Analyst / Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => { setEmail('student@cognis.dev'); setPassword('Student@1234'); }}
-                className="flex-1 text-xs py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
-              >
-                Learner Portal
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </main>
   );

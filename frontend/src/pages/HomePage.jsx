@@ -127,9 +127,8 @@ function HomePage() {
         <SectionTitle overline="03 / BUILT INTO THE PLATFORM" title="The parts work better together." />
         <div className="capability-grid">
           <RevealCard as="article" className="capability-card" index={0}><span className="capability-mark">01</span><h3>Role-based portals</h3><p>Purpose-built learner and Analyst / Admin experiences, protected by role checks.</p></RevealCard>
-          <RevealCard as="article" className="capability-card" index={1}><span className="capability-mark">02</span><h3>Email OTP</h3><p>Brevo transactional email supports account verification and passwordless access.</p></RevealCard>
-          <RevealCard as="article" className="capability-card" index={2}><span className="capability-mark">03</span><h3>Live quiz telemetry</h3><p>Capture assessment outcomes and learning activity as they happen.</p></RevealCard>
-          <RevealCard as="article" className="capability-card" index={3}><span className="capability-mark">04</span><h3>Automated progression</h3><p>Use learning progress to move records through lifecycle stages.</p></RevealCard>
+          <RevealCard as="article" className="capability-card" index={1}><span className="capability-mark">02</span><h3>Live quiz telemetry</h3><p>Capture assessment outcomes and learning activity as they happen.</p></RevealCard>
+          <RevealCard as="article" className="capability-card" index={2}><span className="capability-mark">03</span><h3>Automated progression</h3><p>Use learning progress to move records through lifecycle stages.</p></RevealCard>
         </div>
       </section>
 
