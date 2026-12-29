@@ -82,7 +82,7 @@ This document details the backend data model, service architecture, REST API end
    - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `alembic upgrade head && python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "$FORWARDED_ALLOW_IPS"`
-   - Env Vars: `SECRET_KEY` (32+ random characters), `CORS_ORIGINS` (your Vercel URL, no trailing slash), `COOKIE_SECURE=true` for HTTPS production deployments, and `FORWARDED_ALLOW_IPS` set to the trusted proxy IPs/CIDRs (never `*` for an internet-facing service)
+   - Env Vars: `ENVIRONMENT=production`, `SECRET_KEY` (at least 32 random characters; the service refuses the built-in or example placeholder keys), `CORS_ORIGINS` (your Vercel URL, no trailing slash), `COOKIE_SECURE=true` for HTTPS production deployments, and `FORWARDED_ALLOW_IPS` set to the trusted proxy IPs/CIDRs (never `*` for an internet-facing service)
 2. **Frontend (Vercel):**
    - Root Directory: `frontend` (Vite preset; `vercel.json` handles SPA rewrites)
    - Env Var: `VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api/v1`

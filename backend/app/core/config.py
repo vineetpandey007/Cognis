@@ -1,5 +1,5 @@
 from typing import List, Literal, Optional
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +20,20 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_cookie_samesite(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_production_secret_key(self) -> "Settings":
+        if self.ENVIRONMENT.strip().lower() in {"production", "prod"}:
+            secret_key = self.SECRET_KEY.strip()
+            placeholders = {
+                "dev-secret-key-replace-in-prod-9f8e7d6c5b4a",
+                "change-this-to-a-long-random-secret-key-in-production",
+            }
+            if len(secret_key) < 32 or secret_key in placeholders:
+                raise ValueError(
+                    "SECRET_KEY must be at least 32 characters and must not use a development placeholder in production."
+                )
+        return self
 
     # Genuine Email & OTP Settings
     VERIFY_EMAIL_DNS: bool = True

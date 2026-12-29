@@ -132,6 +132,29 @@ def test_cookie_samesite_none_normalizes_and_forces_secure(monkeypatch):
     assert "; secure" in set_cookie
 
 
+@pytest.mark.parametrize(
+    "secret_key",
+    [
+        "dev-secret-key-replace-in-prod-9f8e7d6c5b4a",
+        "change-this-to-a-long-random-secret-key-in-production",
+        "too-short",
+    ],
+)
+def test_production_rejects_weak_or_placeholder_secret_keys(secret_key):
+    with pytest.raises(ValueError, match="SECRET_KEY"):
+        Settings(ENVIRONMENT="production", SECRET_KEY=secret_key, _env_file=None)
+
+
+def test_production_accepts_configured_secret_key():
+    settings_for_production = Settings(
+        ENVIRONMENT="production",
+        SECRET_KEY="random-production-secret-key-0123456789",
+        _env_file=None,
+    )
+
+    assert settings_for_production.SECRET_KEY == "random-production-secret-key-0123456789"
+
+
 def test_brevo_email_sends_both_body_formats(monkeypatch):
     monkeypatch.setattr(settings, "BREVO_API_KEY", "brevo-test-key")
     monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "no-reply@example.test")
