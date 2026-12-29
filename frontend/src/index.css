@@ -320,7 +320,7 @@ button { color: inherit; }
 .flow-steps h3 { margin: 2.1rem 0 0.6rem; font-size: 1.2rem; letter-spacing: -0.04em; }
 .flow-steps p { max-width: 260px; margin: 0; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.65; }
 .flow-arrow { position: absolute; top: -1.05rem; right: 1.4rem; padding: 0.35rem; background: var(--surface); font-size: 1rem; }
-.capability-grid { grid-template-columns: repeat(4, 1fr); }
+.capability-grid { grid-template-columns: repeat(3, 1fr); }
 .capability-grid article { min-height: 205px; padding: 1.35rem; }
 .capability-grid article + article { border-left: 1px solid var(--border); }
 .capability-grid h3 { margin-top: 2rem; font-size: 1rem; }
@@ -782,8 +782,7 @@ button { color: inherit; }
   .home-hero { gap: 2rem; grid-template-columns: minmax(0, 0.85fr) minmax(380px, 1fr); }
   .hero-copy h1 { font-size: clamp(3rem, 7vw, 4.6rem); }
   .capability-grid { grid-template-columns: repeat(2, 1fr); }
-  .capability-grid article:nth-child(3) { border-left: 0; border-top: 1px solid var(--border); }
-  .capability-grid article:nth-child(4) { border-top: 1px solid var(--border); }
+  .capability-grid article:nth-child(3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
   .footer-inner { grid-template-columns: repeat(3, 1fr); }
   .footer-inner > div:first-child { grid-column: span 3; }
   .analytics-preview { width: min(100% - 2rem, 1120px); }
@@ -804,10 +803,10 @@ button { color: inherit; }
   .hero-footnote { bottom: 1.2rem; }
   .content-section { width: min(100% - 2rem, 1120px); padding-top: 5.3rem; padding-bottom: 5.3rem; }
   .flow-section, .tracks-section, .telemetry-section, .onboarding-section, .pipeline-section { width: 100%; padding-left: 1rem; padding-right: 1rem; }
-  .overview-grid, .access-grid, .audience-grid { grid-template-columns: 1fr; }
+  .overview-grid, .capability-grid, .access-grid, .audience-grid { grid-template-columns: 1fr; }
   .overview-card, .capability-grid article, .access-grid article, .audience-grid article { min-height: auto; padding: 1.25rem; }
-  .overview-card + .overview-card, .access-grid article + article, .audience-grid article + article { border-left: 0; border-top: 1px solid var(--border); }
-  .overview-card h3, .access-grid h3, .audience-grid h3 { margin: 1.1rem 0 0.5rem; }
+  .overview-card + .overview-card, .capability-grid article + article, .access-grid article + article, .audience-grid article + article { border-left: 0; border-top: 1px solid var(--border); }
+  .overview-card h3, .capability-grid h3, .access-grid h3, .audience-grid h3 { margin: 1.1rem 0 0.5rem; }
   .flow-steps { grid-template-columns: 1fr; }
   .flow-steps article, .flow-steps article + article { min-height: auto; padding: 1.2rem 0; border-left: 0; border-top: 1px solid var(--border); }
   .flow-steps h3 { margin-top: 0.8rem; }
