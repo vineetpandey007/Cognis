@@ -104,7 +104,18 @@ function RouteShell() {
             <div className="footer-column"><strong>Legal</strong><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div>
             <div className="footer-column"><strong>Support</strong><a href="mailto:cognislms@duck.com">cognislms@duck.com</a></div>
           </div>
-          <div className="footer-bottom"><span>© {new Date().getFullYear()} Cognis</span><span>Built for learning that moves forward.</span></div>
+          <div className="footer-bottom">
+            <span>© {new Date().getFullYear()} Cognis</span>
+            <div className="footer-credit">
+              <span>Engineered by Vineet Pandey</span>
+              <a href="https://github.com/vineetpandey007" target="_blank" rel="noopener noreferrer" aria-label="Vineet Pandey on GitHub">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 .5C5.65.5.5 5.75.5 12.25c0 5.19 3.36 9.59 8.03 11.14.59.11.81-.26.81-.57v-2.02c-3.27.72-3.96-1.42-3.96-1.42-.54-1.39-1.31-1.76-1.31-1.76-1.07-.75.08-.74.08-.74 1.18.08 1.8 1.23 1.8 1.23 1.05 1.83 2.75 1.3 3.42.99.11-.77.41-1.3.74-1.6-2.61-.3-5.35-1.34-5.35-5.97 0-1.32.47-2.4 1.23-3.25-.12-.3-.54-1.54.12-3.2 0 0 1-.32 3.3 1.24a11.5 11.5 0 0 1 6 0c2.29-1.56 3.29-1.24 3.29-1.24.66 1.66.24 2.9.12 3.2.77.85 1.23 1.93 1.23 3.25 0 4.64-2.74 5.66-5.36 5.96.42.37.79 1.1.79 2.22v3.29c0 .31.22.69.82.57A11.76 11.76 0 0 0 23.5 12.25C23.5 5.75 18.35.5 12 .5Z" /></svg>
+              </a>
+              <a href="https://www.linkedin.com/in/vineetpandey007" target="_blank" rel="noopener noreferrer" aria-label="Vineet Pandey on LinkedIn">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6ZM2 9h4v12H2zM4 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" /></svg>
+              </a>
+            </div>
+          </div>
         </footer>
       )}
     </>
