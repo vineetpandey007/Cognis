@@ -12,7 +12,7 @@ Instead of treating course delivery and career analytics as disconnected silos, 
 - **Learner Portal (`/learn`):** Interactive course progress tracking, module completion controls, assessment quiz submission, and automatic CRM stage promotion (`Enrolled` -> `Screening` at `>=40%` completion; `Interview_Ready` at `>=80%` completion and `>=75%` quiz average).
 - **BI Command Center (`/analytics`):** Pandas-powered executive dashboard displaying total learners, average completion rate, average quiz score, placement pipeline funnel chart, cohort completion vs. quiz score comparison chart, at-risk learner alerts (`>5 days` inactive or `<60%` quiz average), and one-click CSV telemetry export (`cognis_cohort_telemetry.csv`).
 - **Placement CRM Pipeline (`/crm`):** Stage-filterable candidate management (`Enrolled` -> `Screening` -> `Interview_Ready` -> `Placed`) where every manual stage override is recorded in an immutable `audit_logs` table.
-- **Synthetic Cohort Seeder:** Idempotent Python seeder (`seed.py`) pre-populating 50 realistic learners across 3 cohorts (`COG-DA-2026-Q4`, `COG-AI-2026-Q4`, `COG-NT-2026-Q4`), 2 tracks, and historical telemetry events.
+- **Non-production Synthetic Cohort Seeder:** Idempotent Python seeder (`seed.py`) pre-populating 50 realistic learners across 3 cohorts, 2 tracks, and historical telemetry events. It refuses to create demo or synthetic data when `ENVIRONMENT=production`.
 
 ---
 
@@ -71,9 +71,11 @@ pip install -r requirements.txt
 copy .env.example .env
 alembic upgrade head
 python seed.py
+python create_admin.py
 pytest -v
 uvicorn app.main:app --reload --port 8000
 ```
+The seeder is for local development only. It creates demo learner accounts with unshared, random passwords and does not create an administrator. The interactive admin command prompts for the initial administrator's name, email, and password.
 - Health Check: `http://localhost:8000/health`
 - Interactive Swagger Docs: `http://localhost:8000/docs`
 
@@ -95,14 +97,27 @@ npm run dev
 
 ---
 
-## Demo Credentials
+## Existing Demo Accounts
 
-Seeded automatically by `python seed.py`:
+Older versions of the seeder used public, hardcoded demo passwords. Those credentials have been removed; accounts created by the current local seeder receive random passwords that are never displayed. To inspect legacy demo accounts in an existing database, run this query first:
 
-| Role | Email | Password | Default Route |
-| :--- | :--- | :--- | :--- |
-| **Analyst / Admin** | `admin@cognis.dev` | `Admin@1234` | `/analytics` & `/crm` |
-| **Learner** | `student@cognis.dev` | `Student@1234` | `/learn` |
+```sql
+SELECT user_id, full_name, email, role, is_verified
+FROM users
+WHERE email IN ('admin@cognis.dev', 'student@cognis.dev')
+   OR email LIKE '%@learner.cognis.dev';
+```
+
+After reviewing the results, disable matching demo accounts without deleting their data:
+
+```sql
+UPDATE users
+SET is_verified = FALSE
+WHERE email IN ('admin@cognis.dev', 'student@cognis.dev')
+   OR email LIKE '%@learner.cognis.dev';
+```
+
+The application rejects disabled accounts at login and on authenticated requests. To create the first administrator, use `python create_admin.py` from `backend/` after applying migrations; it prompts interactively and makes no changes if that administrator already exists.
 
 ---
 

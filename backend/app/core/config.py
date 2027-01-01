@@ -1,3 +1,4 @@
+import secrets
 from typing import List, Literal, Optional
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -6,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     APP_NAME: str = "Cognis — LMS & Data Analytics Suite"
     ENVIRONMENT: str = "development"
-    SECRET_KEY: str = "dev-secret-key-replace-in-prod-9f8e7d6c5b4a"
+    SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
     DATABASE_URL: str = "sqlite:///./cognis.db"
@@ -33,6 +34,11 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "SECRET_KEY must be at least 32 characters and must not use a development placeholder in production."
                 )
+        elif not self.SECRET_KEY.strip() or self.SECRET_KEY.strip() in {
+            "dev-secret-key-replace-in-prod-9f8e7d6c5b4a",
+            "change-this-to-a-long-random-secret-key-in-production",
+        }:
+            self.SECRET_KEY = secrets.token_urlsafe(48)
         return self
 
     # Genuine Email & OTP Settings

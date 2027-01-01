@@ -28,6 +28,8 @@ def get_current_user(
     user = db.query(User).filter(User.user_id == int(payload["sub"])).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not user.is_verified:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is disabled")
     return user
 
 

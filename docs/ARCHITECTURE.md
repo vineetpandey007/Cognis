@@ -73,6 +73,22 @@ This document details the backend data model, service architecture, REST API end
 - **Role Enforcement:** Admin analytics and CRM endpoints enforce `require_analyst_admin` (returning `403 Forbidden` to non-admin tokens).
 - **Schema Validation:** All inbound payloads are strictly validated via Pydantic v2 (`EmailStr`, bounded quiz scores `0-100`, literal stage enums).
 - **Repository Hygiene:** `.gitignore` excludes `.env`, `*.db`, `venv/`, `node_modules/`, and `dist/` so local credentials and databases are never pushed to version control.
+- **Initial Administrator:** After migrations, run `python create_admin.py` from `backend/`. It collects the name, email, and confirmed password interactively, creates only the first administrator, and is safe to rerun for that same account. It never accepts a password on the command line or logs it.
+- **Demo Account Cleanup:** Older seeders shipped known passwords for `admin@cognis.dev` and `student@cognis.dev`; synthetic learners used the `@learner.cognis.dev` domain. Inspect these accounts before disabling them:
+  ```sql
+  SELECT user_id, full_name, email, role, is_verified
+  FROM users
+  WHERE email IN ('admin@cognis.dev', 'student@cognis.dev')
+     OR email LIKE '%@learner.cognis.dev';
+  ```
+  Disable the reviewed accounts without deleting their data:
+  ```sql
+  UPDATE users
+  SET is_verified = FALSE
+  WHERE email IN ('admin@cognis.dev', 'student@cognis.dev')
+     OR email LIKE '%@learner.cognis.dev';
+  ```
+  Disabled accounts are rejected at login and by authenticated API requests. The current seeder no longer creates an admin or embeds demo passwords; its synthetic learner passwords are random and never displayed.
 
 ---
 
@@ -81,7 +97,7 @@ This document details the backend data model, service architecture, REST API end
 1. **Backend (Render Web Service):**
    - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
-   - Start Command: `alembic upgrade head && python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "$FORWARDED_ALLOW_IPS"`
+   - Start Command: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "$FORWARDED_ALLOW_IPS"`
    - Env Vars: `ENVIRONMENT=production`, `SECRET_KEY` (at least 32 random characters; the service refuses the built-in or example placeholder keys), `CORS_ORIGINS` (your Vercel URL, no trailing slash), `COOKIE_SECURE=true` for HTTPS production deployments, and `FORWARDED_ALLOW_IPS` set to the trusted proxy IPs/CIDRs (never `*` for an internet-facing service)
 2. **Frontend (Vercel):**
    - Root Directory: `frontend` (Vite preset; `vercel.json` handles SPA rewrites)

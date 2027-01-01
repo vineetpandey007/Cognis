@@ -1,9 +1,11 @@
 import random
+import secrets
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from app.core.database import SessionLocal
+from app.core.config import settings
 from app.core.security import hash_password
 from app.models.entities import User, Course, Enrollment, TelemetryEvent
 from app.services.course_module_service import backfill_course_modules
@@ -23,10 +25,15 @@ def run_seed():
     command.upgrade(alembic_config, "head")
     db = SessionLocal()
     try:
+        backfill_course_modules(db)
+        backfill_quiz_questions(db)
+        db.commit()
+
+        if settings.ENVIRONMENT.strip().lower() in {"production", "prod"}:
+            print("Production environment detected; demo and synthetic data seeding skipped.")
+            return
+
         if db.query(User).count() > 0:
-            backfill_course_modules(db)
-            backfill_quiz_questions(db)
-            db.commit()
             print("Database already seeded.")
             return
 
@@ -49,23 +56,15 @@ def run_seed():
         backfill_course_modules(db)
         backfill_quiz_questions(db)
 
-        admin = User(
-            full_name="Cognis Lead Analyst",
-            email="admin@cognis.dev",
-            password_hash=hash_password("Admin@1234"),
-            role="analyst_admin",
-            cohort="STAFF",
-            is_verified=True,
-        )
         demo_student = User(
             full_name="Aarav Sharma",
             email="student@cognis.dev",
-            password_hash=hash_password("Student@1234"),
+            password_hash=hash_password(secrets.token_urlsafe(32)),
             role="student",
             cohort="COG-DA-2026-Q4",
             is_verified=True,
         )
-        db.add_all([admin, demo_student])
+        db.add(demo_student)
         db.flush()
 
         for c in courses:
@@ -89,7 +88,7 @@ def run_seed():
             student = User(
                 full_name=f"{fname} {lname}",
                 email=f"{fname.lower()}.{lname.lower()}{idx}@learner.cognis.dev",
-                password_hash=hash_password("Learner@1234"),
+                password_hash=hash_password(secrets.token_urlsafe(32)),
                 role="student",
                 cohort=cohort,
                 is_verified=True,
@@ -133,7 +132,7 @@ def run_seed():
                 )
 
         db.commit()
-        print("SEEDED: 50 verified students, 1 analyst_admin, 2 courses, and telemetry events.")
+        print("SEEDED: 50 verified students, 2 courses, and telemetry events.")
     finally:
         db.close()
 
