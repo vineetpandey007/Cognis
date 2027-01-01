@@ -103,10 +103,10 @@ button { color: inherit; }
 
 .site-header {
   position: sticky;
-  z-index: 30;
+  z-index: 40;
   top: 0;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--page) 92%, transparent);
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--page) 96%, transparent);
   backdrop-filter: blur(16px);
 }
 .site-nav {
@@ -147,8 +147,9 @@ button { color: inherit; }
   display: grid;
   place-items: center;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: var(--surface-raised);
   font-size: 1.1rem;
 }
 .theme-toggle:hover { opacity: 0.65; }

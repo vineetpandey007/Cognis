@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      try {
+        const theme = localStorage.getItem('cognis_theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+        }
+      } catch {
+        // Continue with the default light theme when browser storage is unavailable.
+      }
+    </script>
     <meta name="description" content="Cognis connects structured learning tracks, quiz telemetry, automated CRM progression, and BI reporting in one role-based platform." />
     <link rel="canonical" href="https://cognis-liard.vercel.app/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
