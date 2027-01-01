@@ -22,8 +22,9 @@ from app.models.entities import Course, CourseModule, QuizQuestion, RevokedToken
 from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
 from app.services.lms_service import backfill_quiz_questions
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
 from app.core import mailer
+import create_admin
 
 engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -138,6 +139,7 @@ def test_cookie_samesite_none_normalizes_and_forces_secure(monkeypatch):
         "dev-secret-key-replace-in-prod-9f8e7d6c5b4a",
         "change-this-to-a-long-random-secret-key-in-production",
         "too-short",
+        "",
     ],
 )
 def test_production_rejects_weak_or_placeholder_secret_keys(secret_key):
@@ -153,6 +155,41 @@ def test_production_accepts_configured_secret_key():
     )
 
     assert settings_for_production.SECRET_KEY == "random-production-secret-key-0123456789"
+
+
+def test_development_secret_key_is_generated_when_unconfigured():
+    settings_for_development = Settings(ENVIRONMENT="development", SECRET_KEY="", _env_file=None)
+
+    assert len(settings_for_development.SECRET_KEY) >= 32
+    assert settings_for_development.SECRET_KEY not in {
+        "dev-secret-key-replace-in-prod-9f8e7d6c5b4a",
+        "change-this-to-a-long-random-secret-key-in-production",
+    }
+
+
+def test_disabled_user_tokens_are_rejected():
+    db = TestingSessionLocal()
+    user = User(
+        full_name="Disabled Account",
+        email="disabled-account@cognis.dev",
+        password_hash=hash_password("NotARealPassword123!"),
+        role="student",
+        cohort="STAFF",
+        is_verified=False,
+    )
+    db.add(user)
+    db.commit()
+    token = create_access_token(str(user.user_id), user.role)
+    db.close()
+
+    try:
+        response = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 401
+    finally:
+        db = TestingSessionLocal()
+        db.query(User).filter(User.email == "disabled-account@cognis.dev").delete()
+        db.commit()
+        db.close()
 
 
 def test_brevo_email_sends_both_body_formats(monkeypatch):
@@ -272,6 +309,88 @@ def test_seed_preserves_alembic_version_on_fresh_database(tmp_path):
             assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     finally:
         seeded_engine.dispose()
+
+
+def test_seed_refuses_demo_and_synthetic_data_in_production(tmp_path):
+    database_path = str(tmp_path / "production-seed.db").replace("\\", "/")
+    database_url = f"sqlite:///{database_path}"
+    environment = os.environ.copy()
+    environment.update(
+        DATABASE_URL=database_url,
+        ENVIRONMENT="production",
+        SECRET_KEY="random-production-secret-key-0123456789",
+    )
+
+    subprocess.run(
+        [sys.executable, "seed.py"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    with create_engine(database_url).connect() as connection:
+        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 0
+        assert connection.execute(text("SELECT COUNT(*) FROM courses")).scalar_one() == 0
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+
+
+def test_seed_adds_synthetic_data_outside_production(tmp_path):
+    database_path = str(tmp_path / "development-seed.db").replace("\\", "/")
+    database_url = f"sqlite:///{database_path}"
+    environment = os.environ.copy()
+    environment.update(DATABASE_URL=database_url, ENVIRONMENT="development")
+
+    subprocess.run(
+        [sys.executable, "seed.py"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    with create_engine(database_url).connect() as connection:
+        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 50
+        assert connection.execute(text("SELECT COUNT(*) FROM courses")).scalar_one() == 2
+        assert connection.execute(text("SELECT COUNT(*) FROM users WHERE role = 'analyst_admin'")).scalar_one() == 0
+
+
+def test_admin_cli_uses_hidden_runtime_input_and_is_idempotent(monkeypatch, tmp_path, capsys):
+    database_url = f"sqlite:///{tmp_path / 'admin-cli.db'}"
+    cli_engine = create_engine(database_url)
+    Base.metadata.create_all(bind=cli_engine)
+    cli_session_local = sessionmaker(autocommit=False, autoflush=False, bind=cli_engine)
+    monkeypatch.setattr(create_admin, "SessionLocal", cli_session_local)
+    monkeypatch.setattr(settings, "VERIFY_EMAIL_DNS", False)
+
+    def run_cli():
+        names_and_email = iter(["First Admin", "bootstrap@cognis.dev"])
+        passwords = iter(["Bootstrap@123", "Bootstrap@123"])
+        monkeypatch.setattr("builtins.input", lambda _prompt: next(names_and_email))
+        monkeypatch.setattr(create_admin.getpass, "getpass", lambda _prompt: next(passwords))
+        create_admin.main()
+
+    try:
+        run_cli()
+        first_output = capsys.readouterr().out
+        with cli_session_local() as db:
+            original_hash = db.query(User).filter(User.email == "bootstrap@cognis.dev").one().password_hash
+
+        run_cli()
+        second_output = capsys.readouterr().out
+        with cli_session_local() as db:
+            admin_count = db.query(User).filter(User.role == "analyst_admin").count()
+            repeated_hash = db.query(User).filter(User.email == "bootstrap@cognis.dev").one().password_hash
+
+        assert "Administrator created." in first_output
+        assert "already exists" in second_output
+        assert "Bootstrap@123" not in first_output + second_output
+        assert admin_count == 1
+        assert repeated_hash == original_hash
+    finally:
+        cli_engine.dispose()
 
 
 def test_backfill_course_modules_is_idempotent():
