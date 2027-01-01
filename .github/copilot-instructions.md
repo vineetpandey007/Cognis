@@ -1,0 +1,5 @@
+- Stack: FastAPI, SQLAlchemy, Alembic (`backend/`); React + Vite (`frontend/`); SQLite local, PostgreSQL prod.
+- Read relevant code first and confirm the issue exists; if not, report and stop.
+- Make minimal changes. Any schema change requires an Alembic migration with `downgrade` working on both SQLite and PostgreSQL.
+- Keep server-side authorization. Never log or commit secrets.
+- Add tests covering success, failure, and edge cases; run them; report results, changed files, and unresolved risks.
