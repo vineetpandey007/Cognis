@@ -177,7 +177,7 @@ function HomePage() {
       <section className="content-section access-section wallet-security-root" aria-label="Authentication and access control">
         <SectionTitle overline="07 / ACCESS BY DESIGN" title="The right access for every role." copy="Authentication and authorization work together to keep each Cognis experience focused and protected." />
         <div className="access-grid">
-          <RevealCard as="article" index={0}><span>01</span><h3>Verify by email</h3><p>Brevo delivers one-time codes for account verification and access flows.</p></RevealCard>
+          <RevealCard as="article" index={0}><span>01</span><h3>Verify by email</h3><p>One-time email passcodes support account verification and secure access flows.</p></RevealCard>
           <RevealCard as="article" index={1}><span>02</span><h3>Choose how to sign in</h3><p>Use a password or request a one-time login code. Resends use a cooldown.</p></RevealCard>
           <RevealCard as="article" index={2}><span>03</span><h3>Role checks at every route</h3><p>Student and Analyst / Admin access is separated before protected tools load.</p></RevealCard>
         </div>
