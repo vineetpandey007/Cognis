@@ -183,7 +183,7 @@ def verify_email(payload: VerifyOtpPayload, response: Response, db: Session = De
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(subject=str(user.user_id), role=user.role)
+    token = create_access_token(subject=str(user.user_id), role=user.role, token_version=user.token_version)
     set_auth_cookie(response, token)
     return TokenResponse(user=UserOut.model_validate(user))
 
@@ -192,7 +192,7 @@ def verify_email(payload: VerifyOtpPayload, response: Response, db: Session = De
 def login(payload: UserLogin, request: Request, response: Response, db: Session = Depends(get_db)):
     enforce_auth_rate_limit(request, payload.email)
     user = authenticate_password(payload, db)
-    token = create_access_token(subject=str(user.user_id), role=user.role)
+    token = create_access_token(subject=str(user.user_id), role=user.role, token_version=user.token_version)
     set_auth_cookie(response, token)
     return TokenResponse(user=UserOut.model_validate(user))
 
@@ -201,7 +201,7 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
 def create_bearer_token(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
     enforce_auth_rate_limit(request, payload.email)
     user = authenticate_password(payload, db)
-    token = create_access_token(subject=str(user.user_id), role=user.role)
+    token = create_access_token(subject=str(user.user_id), role=user.role, token_version=user.token_version)
     return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user))
 
 
@@ -237,7 +237,7 @@ def login_with_otp(payload: VerifyOtpPayload, response: Response, db: Session = 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Verified account not found")
 
     otp_service.verify_otp_code(db, norm_email, "login", payload.otp_code)
-    token = create_access_token(subject=str(user.user_id), role=user.role)
+    token = create_access_token(subject=str(user.user_id), role=user.role, token_version=user.token_version)
     set_auth_cookie(response, token)
     return TokenResponse(user=UserOut.model_validate(user))
 
@@ -251,9 +251,17 @@ def reset_password(payload: ResetPasswordPayload, response: Response, db: Sessio
 
     otp_service.verify_otp_code(db, norm_email, "reset_password", payload.otp_code)
     user.password_hash = hash_password(payload.new_password)
+    user.token_version += 1
     user.is_verified = True
     db.commit()
-    set_auth_cookie(response, create_access_token(subject=str(user.user_id), role=user.role))
+    set_auth_cookie(
+        response,
+        create_access_token(
+            subject=str(user.user_id),
+            role=user.role,
+            token_version=user.token_version,
+        ),
+    )
     return TokenResponse(user=UserOut.model_validate(user))
 
 
@@ -266,6 +274,16 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
     payload = decode_access_token(token) if token else None
     jti = payload.get("jti") if payload else None
+    if payload and payload.get("sub") is not None:
+        try:
+            user_id = int(payload["sub"])
+        except (TypeError, ValueError):
+            user_id = None
+        if user_id is not None:
+            db.query(User).filter(User.user_id == user_id).update(
+                {User.token_version: User.token_version + 1},
+                synchronize_session=False,
+            )
     now = datetime.now(timezone.utc)
     db.query(RevokedToken).filter(RevokedToken.expires_at < now).delete(synchronize_session=False)
     if jti and payload.get("exp") is not None:
