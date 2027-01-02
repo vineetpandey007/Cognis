@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -22,7 +23,7 @@ from app.models.entities import Course, CourseModule, QuizQuestion, RevokedToken
 from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
 from app.services.lms_service import backfill_quiz_questions
-from app.core.security import create_access_token, hash_password
+from app.core.security import PASSWORD_HASH_ITERATIONS, create_access_token, hash_password, verify_password
 from app.core import mailer
 import create_admin
 
@@ -51,6 +52,17 @@ EXPECTED_TABLES = {
     "telemetry_events",
     "audit_logs",
 }
+
+
+def _legacy_password_hash(plain_password: str) -> str:
+    salt = "legacy-test-salt"
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        plain_password.encode("utf-8"),
+        salt.encode("utf-8"),
+        120_000,
+    )
+    return f"{salt}${digest.hex()}"
 
 
 def setup_module(_module):
@@ -118,6 +130,69 @@ def test_auth_rate_limit_returns_429():
 
     assert all(response.status_code == 401 for response in responses[:10])
     assert responses[10].status_code == 429
+
+
+def test_hash_password_stores_current_iteration_count():
+    stored_hash = hash_password("Strong@123")
+
+    assert stored_hash.split("$", 1)[0] == str(PASSWORD_HASH_ITERATIONS) == "600000"
+    assert verify_password("Strong@123", stored_hash)
+
+
+@pytest.mark.parametrize("endpoint", ["login", "token"])
+def test_legacy_password_login_rehashes_after_success(endpoint):
+    password = "Strong@123"
+    email = f"legacy-{endpoint}@cognis.dev"
+    original_hash = _legacy_password_hash(password)
+    db = TestingSessionLocal()
+    db.add(User(
+        full_name="Legacy Password User",
+        email=email,
+        password_hash=original_hash,
+        role="student",
+        is_verified=True,
+    ))
+    db.commit()
+    db.close()
+
+    response = TestClient(app).post(
+        f"/api/v1/auth/{endpoint}",
+        json={"email": email, "password": password},
+    )
+
+    assert response.status_code == 200
+    db = TestingSessionLocal()
+    upgraded_hash = db.query(User).filter(User.email == email).one().password_hash
+    db.close()
+    assert upgraded_hash != original_hash
+    assert upgraded_hash.split("$", 1)[0] == str(PASSWORD_HASH_ITERATIONS)
+    assert verify_password(password, upgraded_hash)
+
+
+def test_failed_password_login_does_not_change_legacy_hash():
+    email = "failed-legacy-login@cognis.dev"
+    original_hash = _legacy_password_hash("Strong@123")
+    db = TestingSessionLocal()
+    db.add(User(
+        full_name="Legacy Password User",
+        email=email,
+        password_hash=original_hash,
+        role="student",
+        is_verified=True,
+    ))
+    db.commit()
+    db.close()
+
+    response = TestClient(app).post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "Wrong@123"},
+    )
+
+    assert response.status_code == 401
+    db = TestingSessionLocal()
+    unchanged_hash = db.query(User).filter(User.email == email).one().password_hash
+    db.close()
+    assert unchanged_hash == original_hash
 
 
 def test_cookie_samesite_none_normalizes_and_forces_secure(monkeypatch):
