@@ -63,7 +63,7 @@ This document details the backend data model, service architecture, REST API end
 | `GET` | `/api/v1/crm/candidates` | `analyst_admin` | List all learner enrollments with completion, quiz avg & CRM stage |
 | `PATCH` | `/api/v1/crm/candidates/{enrollment_id}/stage` | `analyst_admin` | Update candidate stage & write immutable `audit_logs` record |
 | `GET` | `/api/v1/analytics/summary` | `analyst_admin` | Pandas cohort KPIs, stage funnel, cohort breakdown & at-risk learners |
-| `GET` | `/api/v1/analytics/export/csv` | `analyst_admin` | Download clean CSV telemetry snapshot (`cognis_cohort_telemetry.csv`) |
+| `GET` | `/api/v1/analytics/export/csv` | `analyst_admin` | Download clean CSV enrollment snapshot (`cognis_enrollment_snapshot.csv`) |
 
 ---
 

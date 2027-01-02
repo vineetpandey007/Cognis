@@ -10,7 +10,7 @@ Instead of treating course delivery and career analytics as disconnected silos, 
 
 - **Role-Based Access Control (RBAC):** Isolated `student` and `analyst_admin` portals protected by salted `PBKDF2-SHA256` password hashing and `HS256` JWT Bearer authentication.
 - **Learner Portal (`/learn`):** Interactive course progress tracking, module completion controls, assessment quiz submission, and automatic CRM stage promotion (`Enrolled` -> `Screening` at `>=40%` completion; `Interview_Ready` at `>=80%` completion and `>=75%` quiz average).
-- **BI Command Center (`/analytics`):** Pandas-powered executive dashboard displaying total learners, average completion rate, average quiz score, placement pipeline funnel chart, cohort completion vs. quiz score comparison chart, at-risk learner alerts (`>5 days` inactive or `<60%` quiz average), and one-click CSV telemetry export (`cognis_cohort_telemetry.csv`).
+- **BI Command Center (`/analytics`):** Pandas-powered executive dashboard displaying total learners, average completion rate, average quiz score, placement pipeline funnel chart, cohort completion vs. quiz score comparison chart, at-risk learner alerts (`>5 days` inactive or `<60%` quiz average), and one-click enrollment snapshot CSV export (`cognis_enrollment_snapshot.csv`).
 - **Placement CRM Pipeline (`/crm`):** Stage-filterable candidate management (`Enrolled` -> `Screening` -> `Interview_Ready` -> `Placed`) where every manual stage override is recorded in an immutable `audit_logs` table.
 - **Non-production Synthetic Cohort Seeder:** Idempotent Python seeder (`seed.py`) pre-populating 50 realistic learners across 3 cohorts, 2 tracks, and historical telemetry events. It refuses to create demo or synthetic data when `ENVIRONMENT=production`.
 
