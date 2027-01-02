@@ -75,13 +75,6 @@ def send_otp_email(to_email: str, otp_code: str, purpose: str) -> str:
     )
 
     if not settings.BREVO_API_KEY or not settings.MAIL_FROM_EMAIL:
-        if settings.OTP_DEV_MODE:
-            print(
-                f"\n[COGNIS OTP - OPT-IN DEV MODE] To: {to_email}; "
-                f"Purpose: {purpose_label}; Code: {otp_code}\n",
-                flush=True,
-            )
-            return "console_dev"
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="OTP email delivery is not configured. Set BREVO_API_KEY and MAIL_FROM_EMAIL.",

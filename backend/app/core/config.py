@@ -47,7 +47,6 @@ class Settings(BaseSettings):
     BREVO_API_KEY: str = ""
     MAIL_FROM_EMAIL: str = ""
     MAIL_FROM_NAME: str = "Cognis"
-    OTP_DEV_MODE: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

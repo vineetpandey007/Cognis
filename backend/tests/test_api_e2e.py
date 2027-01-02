@@ -20,7 +20,17 @@ from app.core.database import Base, get_db
 import app.core.database as database
 from app.api.routes import auth as auth_routes
 from app.api.routes.auth import set_auth_cookie
-from app.models.entities import Course, CourseModule, QuizQuestion, RevokedToken, TelemetryEvent, User
+from app.models.entities import (
+    AuthRateLimit,
+    Course,
+    CourseModule,
+    OtpCode,
+    OtpResendCooldown,
+    QuizQuestion,
+    RevokedToken,
+    TelemetryEvent,
+    User,
+)
 from app.services import otp_service
 from app.services.course_module_service import backfill_course_modules
 from app.services.lms_service import backfill_quiz_questions
@@ -45,6 +55,8 @@ client = TestClient(app)
 EXPECTED_TABLES = {
     "users",
     "otp_codes",
+    "auth_rate_limits",
+    "otp_resend_cooldowns",
     "revoked_tokens",
     "courses",
     "course_modules",
@@ -154,6 +166,30 @@ def test_token_version_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
             assert connection.execute(
                 text("SELECT token_version FROM users WHERE user_id = 1")
             ).scalar_one() == 0
+    finally:
+        migrated_engine.dispose()
+
+
+def test_auth_state_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "auth-state-migration.db").replace("\\", "/")
+    database_url = f"sqlite:///{database_path}"
+    monkeypatch.setattr(settings, "DATABASE_URL", database_url)
+    alembic_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    migrated_engine = create_engine(database_url)
+
+    try:
+        command.upgrade(alembic_config, "head")
+        table_names = set(inspect(migrated_engine).get_table_names())
+        assert {"auth_rate_limits", "otp_resend_cooldowns"} <= table_names
+
+        command.downgrade(alembic_config, "5e1c2a94b7d0")
+        table_names = set(inspect(migrated_engine).get_table_names())
+        assert "auth_rate_limits" not in table_names
+        assert "otp_resend_cooldowns" not in table_names
+
+        command.upgrade(alembic_config, "head")
+        table_names = set(inspect(migrated_engine).get_table_names())
+        assert {"auth_rate_limits", "otp_resend_cooldowns"} <= table_names
     finally:
         migrated_engine.dispose()
 
@@ -349,7 +385,6 @@ def test_brevo_email_sends_both_body_formats(monkeypatch):
 def test_otp_email_requires_delivery_configuration(monkeypatch, capsys):
     monkeypatch.setattr(settings, "BREVO_API_KEY", "")
     monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "")
-    monkeypatch.setattr(settings, "OTP_DEV_MODE", False)
     post = MagicMock(side_effect=AssertionError("Brevo must not be called"))
     monkeypatch.setattr(mailer.httpx, "post", post)
 
@@ -378,44 +413,204 @@ def test_brevo_rejection_returns_gateway_error(monkeypatch):
     assert "email delivery failed" in error.value.detail
 
 
-def test_otp_dev_mode_is_explicitly_opt_in(monkeypatch, capsys):
+def test_otp_is_never_written_to_console(monkeypatch, capsys):
     monkeypatch.setattr(settings, "BREVO_API_KEY", "")
     monkeypatch.setattr(settings, "MAIL_FROM_EMAIL", "")
-    monkeypatch.setattr(settings, "OTP_DEV_MODE", True)
-
-    assert mailer.send_otp_email("user@example.test", "654321", "login") == "console_dev"
-    assert "654321" in capsys.readouterr().out
-
-
-def test_auth_rate_limit_rejects_saturated_ip_before_tracking_identifier(monkeypatch):
-    monkeypatch.setattr(auth_routes, "_auth_attempts", auth_routes.OrderedDict())
-    monkeypatch.setattr(auth_routes, "_last_auth_prune", 0.0)
-    request = Request({"type": "http", "client": ("192.0.2.1", 1234)})
-    for attempt in range(auth_routes._AUTH_RATE_LIMIT_IP_MAX):
-        auth_routes.enforce_auth_rate_limit(request, f"user-{attempt}@example.com")
-    tracked_keys = len(auth_routes._auth_attempts)
 
     with pytest.raises(HTTPException) as error:
-        auth_routes.enforce_auth_rate_limit(request, "over-limit@example.com")
+        mailer.send_otp_email("user@example.test", "654321", "login")
+
+    assert error.value.status_code == 503
+    assert "654321" not in capsys.readouterr().out
+
+
+def test_auth_rate_limit_is_database_backed_across_sessions():
+    request = Request({"type": "http", "client": ("192.0.2.1", 1234)})
+    email = "db-rate-limit@example.test"
+    for _ in range(auth_routes._AUTH_RATE_LIMIT_IDENTIFIER_MAX):
+        with TestingSessionLocal() as db:
+            auth_routes.enforce_auth_rate_limit(db, request, email, "login")
+
+    with TestingSessionLocal() as db:
+        with pytest.raises(HTTPException) as error:
+            auth_routes.enforce_auth_rate_limit(db, request, email, "login")
 
     assert error.value.status_code == 429
-    assert len(auth_routes._auth_attempts) == tracked_keys
-    assert ("identifier", "over-limit@example.com") not in auth_routes._auth_attempts
+    with TestingSessionLocal() as db:
+        assert db.query(AuthRateLimit).count() >= 2
 
 
-def test_auth_rate_limit_caps_tracked_keys(monkeypatch):
-    now = auth_routes.monotonic()
-    attempts = auth_routes.OrderedDict(
-        (("identifier", str(index)), (now, 1))
-        for index in range(auth_routes._AUTH_RATE_LIMIT_MAX_KEYS)
+def test_auth_ip_rate_limit_is_scoped_per_route_across_requests():
+    request = Request({"type": "http", "client": ("192.0.2.44", 1234)})
+    for attempt in range(auth_routes._AUTH_RATE_LIMIT_IP_MAX):
+        with TestingSessionLocal() as db:
+            auth_routes.enforce_auth_rate_limit(
+                db,
+                request,
+                f"ip-limit-{attempt}@example.test",
+                "multi_request_login",
+            )
+
+    with TestingSessionLocal() as db:
+        with pytest.raises(HTTPException) as error:
+            auth_routes.enforce_auth_rate_limit(
+                db,
+                request,
+                "ip-limit-final@example.test",
+                "multi_request_login",
+            )
+
+    assert error.value.status_code == 429
+
+
+def test_otp_hash_wrong_code_expiry_and_single_use(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        otp_service,
+        "send_otp_email",
+        lambda email, code, purpose: captured.update(code=code) or "test",
     )
-    monkeypatch.setattr(auth_routes, "_auth_attempts", attempts)
-    monkeypatch.setattr(auth_routes, "_last_auth_prune", now)
-    request = Request({"type": "http", "client": ("192.0.2.2", 1234)})
+    email = "otp-lifecycle@example.test"
+    with TestingSessionLocal() as db:
+        otp_service.generate_and_send_otp(db, email, "login")
+        record = db.query(OtpCode).filter_by(email=email, purpose="login").one()
+        assert record.code_hash != captured["code"]
+        assert len(record.code_hash) == 64
 
-    auth_routes.enforce_auth_rate_limit(request, "new@example.com")
+        with pytest.raises(HTTPException) as wrong:
+            otp_service.verify_otp_code(db, email, "login", "000000" if captured["code"] != "000000" else "000001")
+        assert wrong.value.status_code == 400
+        assert wrong.value.detail == "Invalid or expired OTP code."
+        assert record.attempts == 1
 
-    assert len(auth_routes._auth_attempts) == auth_routes._AUTH_RATE_LIMIT_MAX_KEYS
+        otp_service.verify_otp_code(db, email, "login", captured["code"])
+        with pytest.raises(HTTPException) as reused:
+            otp_service.verify_otp_code(db, email, "login", captured["code"])
+        assert reused.value.status_code == 400
+        assert reused.value.detail == wrong.value.detail
+
+        expired_email = "otp-expired@example.test"
+        expired = OtpCode(
+            email=expired_email,
+            code_hash=otp_service._hash_otp(expired_email, "login", "123456"),
+            purpose="login",
+            attempts=0,
+            is_used=False,
+            expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        )
+        db.add(expired)
+        db.commit()
+        with pytest.raises(HTTPException) as expired_error:
+            otp_service.verify_otp_code(db, expired_email, "login", "123456")
+        assert expired_error.value.status_code == 400
+        assert expired.is_used
+
+
+def test_otp_attempt_exhaustion_invalidates_code(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        otp_service,
+        "send_otp_email",
+        lambda email, code, purpose: captured.update(code=code) or "test",
+    )
+    email = "otp-lockout@example.test"
+    with TestingSessionLocal() as db:
+        otp_service.generate_and_send_otp(db, email, "login")
+        wrong_code = "000000" if captured["code"] != "000000" else "000001"
+
+        for _ in range(otp_service.OTP_MAX_VERIFICATION_ATTEMPTS - 1):
+            with pytest.raises(HTTPException) as wrong:
+                otp_service.verify_otp_code(db, email, "login", wrong_code)
+            assert wrong.value.status_code == 400
+
+        with pytest.raises(HTTPException) as locked:
+            otp_service.verify_otp_code(db, email, "login", wrong_code)
+        assert locked.value.status_code == 400
+        assert locked.value.detail == "Invalid or expired OTP code."
+        record = db.query(OtpCode).filter_by(email=email, purpose="login").one()
+        assert record.attempts == otp_service.OTP_MAX_VERIFICATION_ATTEMPTS
+        assert record.is_used
+        with pytest.raises(HTTPException) as exhausted:
+            otp_service.verify_otp_code(db, email, "login", wrong_code)
+        assert exhausted.value.status_code == 400
+        assert exhausted.value.detail == locked.value.detail
+
+
+def test_otp_resend_cooldown_is_persistent_and_expires(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        otp_service,
+        "send_otp_email",
+        lambda email, code, purpose: sent.append(code) or "test",
+    )
+    email = "otp-cooldown@example.test"
+    with TestingSessionLocal() as db:
+        otp_service.generate_and_send_otp(db, email, "login")
+        with pytest.raises(HTTPException) as cooldown:
+            otp_service.generate_and_send_otp(db, email, "login")
+        assert cooldown.value.status_code == 429
+        assert db.query(OtpCode).filter_by(email=email, purpose="login").count() == 1
+
+        cooldown_record = db.query(OtpResendCooldown).filter(
+            OtpResendCooldown.key_hash == otp_service._hash_otp(
+                email, "login", "otp-resend-cooldown"
+            )
+        ).one()
+        cooldown_record.next_allowed_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+        otp_service.generate_and_send_otp(db, email, "login")
+        records = db.query(OtpCode).filter_by(email=email, purpose="login").all()
+        assert len(records) == 2
+        assert records[0].is_used
+        assert len(sent) == 2
+
+
+def test_otp_request_response_does_not_disclose_account_existence(monkeypatch):
+    email = "otp-enumeration@example.com"
+    _create_verified_test_user(email, "Strong@123")
+    sent = []
+    monkeypatch.setattr(
+        otp_service,
+        "send_otp_email",
+        lambda to_email, code, purpose: sent.append(to_email) or "test",
+    )
+    unknown_response = client.post(
+        "/api/v1/auth/otp/request",
+        json={"email": "not-registered@example.com", "purpose": "login"},
+    )
+    known_response = client.post(
+        "/api/v1/auth/otp/request",
+        json={"email": email, "purpose": "login"},
+    )
+
+    assert unknown_response.status_code == known_response.status_code == 200
+    assert unknown_response.json()["message"] == known_response.json()["message"]
+    assert unknown_response.json()["delivery_mode"] == known_response.json()["delivery_mode"]
+    assert sent == [email]
+
+
+def test_otp_delivery_failure_does_not_disclose_account_existence(monkeypatch, caplog):
+    email = "otp-delivery-enumeration@example.com"
+    _create_verified_test_user(email, "Strong@123")
+
+    def fail_delivery(*_args):
+        raise HTTPException(status_code=503, detail="delivery unavailable")
+
+    monkeypatch.setattr(otp_service, "send_otp_email", fail_delivery)
+    unknown_response = client.post(
+        "/api/v1/auth/otp/request",
+        json={"email": "other-address@example.com", "purpose": "login"},
+    )
+    known_response = client.post(
+        "/api/v1/auth/otp/request",
+        json={"email": email, "purpose": "login"},
+    )
+
+    assert unknown_response.status_code == known_response.status_code == 200
+    assert unknown_response.json()["message"] == known_response.json()["message"]
+    assert unknown_response.json()["delivery_mode"] == known_response.json()["delivery_mode"]
+    assert "OTP email dispatch failed with HTTP 503" in caplog.text
+    assert email not in caplog.text
 
 
 def test_seed_preserves_alembic_version_on_fresh_database(tmp_path):
