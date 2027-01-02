@@ -37,6 +37,21 @@ class OtpCode(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class AuthRateLimit(Base):
+    __tablename__ = "auth_rate_limits"
+
+    key_hash = Column(String(64), primary_key=True)
+    window_started_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    request_count = Column(Integer, nullable=False)
+
+
+class OtpResendCooldown(Base):
+    __tablename__ = "otp_resend_cooldowns"
+
+    key_hash = Column(String(64), primary_key=True)
+    next_allowed_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
 class RevokedToken(Base):
     __tablename__ = "revoked_tokens"
 
