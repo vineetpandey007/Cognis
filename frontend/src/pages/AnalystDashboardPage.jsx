@@ -16,7 +16,7 @@ export default function AnalystDashboardPage() {
     const url = window.URL.createObjectURL(new Blob([res.data]));
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'cognis_cohort_telemetry.csv');
+    link.setAttribute('download', 'cognis_enrollment_snapshot.csv');
     document.body.appendChild(link);
     link.click();
     link.remove();

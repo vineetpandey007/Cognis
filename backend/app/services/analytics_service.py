@@ -98,6 +98,14 @@ def get_dashboard_summary(db: Session) -> dict:
 
 def export_telemetry_csv(db: Session) -> str:
     df = _build_dataframe(db)
+    for column in df.select_dtypes(include=["object", "string"]).columns:
+        df[column] = df[column].map(_escape_spreadsheet_formula)
     buf = io.StringIO()
     df.to_csv(buf, index=False)
     return buf.getvalue()
+
+
+def _escape_spreadsheet_formula(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
+        return f"'{value}"
+    return value

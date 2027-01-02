@@ -27,5 +27,5 @@ def export_csv(
     return Response(
         content=csv_text,
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=cognis_cohort_telemetry.csv"},
+        headers={"Content-Disposition": "attachment; filename=cognis_enrollment_snapshot.csv"},
     )
