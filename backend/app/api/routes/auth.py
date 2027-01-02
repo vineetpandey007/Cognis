@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.mailer import validate_genuine_email
-from app.core.security import ACCESS_TOKEN_COOKIE, decode_access_token, hash_password, verify_password, create_access_token
+from app.core.security import (
+    ACCESS_TOKEN_COOKIE,
+    decode_access_token,
+    hash_password,
+    password_needs_rehash,
+    verify_password,
+    create_access_token,
+)
 from app.models.entities import RevokedToken, User, Course, Enrollment
 from app.schemas.payloads import (
     UserRegister,
@@ -93,6 +100,9 @@ def authenticate_password(payload: UserLogin, db: Session) -> User:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Email not verified yet. Please complete OTP email verification.",
         )
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(payload.password)
+        db.commit()
     return user
 
 
