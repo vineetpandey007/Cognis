@@ -59,11 +59,22 @@ def password_needs_rehash(stored_hash: str) -> bool:
     return iterations != PASSWORD_HASH_ITERATIONS
 
 
-def create_access_token(subject: str, role: str, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(
+    subject: str,
+    role: str,
+    token_version: int,
+    expires_delta: Optional[timedelta] = None,
+) -> str:
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
-    payload = {"sub": str(subject), "role": role, "jti": str(uuid4()), "exp": expire}
+    payload = {
+        "sub": str(subject),
+        "role": role,
+        "token_version": token_version,
+        "jti": str(uuid4()),
+        "exp": expire,
+    }
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 

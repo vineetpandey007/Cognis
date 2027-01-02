@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
+import jwt
 from unittest.mock import MagicMock
 from alembic import command
 from alembic.config import Config
@@ -65,6 +66,24 @@ def _legacy_password_hash(plain_password: str) -> str:
     return f"{salt}${digest.hex()}"
 
 
+def _create_verified_test_user(email: str, password: str, role: str = "student") -> int:
+    db = TestingSessionLocal()
+    db.query(User).filter(User.email == email).delete()
+    user = User(
+        full_name="Session Invalidation Test",
+        email=email,
+        password_hash=hash_password(password),
+        role=role,
+        cohort="test",
+        is_verified=True,
+    )
+    db.add(user)
+    db.commit()
+    user_id = user.user_id
+    db.close()
+    return user_id
+
+
 def setup_module(_module):
     settings.VERIFY_EMAIL_DNS = False
     Base.metadata.create_all(bind=engine)
@@ -99,6 +118,42 @@ def test_alembic_upgrade_creates_all_tables(tmp_path, monkeypatch):
         table_names = set(inspect(migrated_engine).get_table_names())
         assert table_names - {"alembic_version"} == EXPECTED_TABLES
         assert "alembic_version" in table_names
+    finally:
+        migrated_engine.dispose()
+
+
+def test_token_version_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "token-version-migration.db").replace("\\", "/")
+    database_url = f"sqlite:///{database_path}"
+    monkeypatch.setattr(settings, "DATABASE_URL", database_url)
+    alembic_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+
+    command.upgrade(alembic_config, "00ef38f8f1bb")
+    migrated_engine = create_engine(database_url)
+    try:
+        with migrated_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO users "
+                    "(user_id, full_name, email, password_hash, role, cohort, is_verified, created_at) "
+                    "VALUES (1, 'Existing User', 'existing@example.test', 'hash', 'student', 'test', 1, CURRENT_TIMESTAMP)"
+                )
+            )
+
+        command.upgrade(alembic_config, "head")
+        with migrated_engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT token_version FROM users WHERE user_id = 1")
+            ).scalar_one() == 0
+
+        command.downgrade(alembic_config, "00ef38f8f1bb")
+        assert "token_version" not in {column["name"] for column in inspect(migrated_engine).get_columns("users")}
+
+        command.upgrade(alembic_config, "head")
+        with migrated_engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT token_version FROM users WHERE user_id = 1")
+            ).scalar_one() == 0
     finally:
         migrated_engine.dispose()
 
@@ -254,7 +309,7 @@ def test_disabled_user_tokens_are_rejected():
     )
     db.add(user)
     db.commit()
-    token = create_access_token(str(user.user_id), user.role)
+    token = create_access_token(str(user.user_id), user.role, user.token_version)
     db.close()
 
     try:
@@ -587,6 +642,10 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
     assert "access_token" not in rst.json()
     assert "httponly" in rst.headers["set-cookie"].lower()
     assert client.get("/api/v1/auth/me").status_code == 200
+    assert TestClient(app).get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {s_token}"},
+    ).status_code == 401
     assert client.post("/api/v1/auth/login", json={"email": "s1@gmail.com", "password": "NewStrong@456"}).status_code == 200
     client.cookies.clear()
 
@@ -620,7 +679,11 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
         json={"full_name": "Admin One", "email": "a1@gmail.com", "password": "Strong@123"},
         headers={"Authorization": f"Bearer {s_token}"},
     )
-    assert student_provision.status_code == 403
+    assert student_provision.status_code == 401
+    s_token = client.post(
+        "/api/v1/auth/token",
+        json={"email": "s1@gmail.com", "password": "NewStrong@456"},
+    ).json()["access_token"]
     a_provision = client.post(
         "/api/v1/auth/admin/provision",
         json={"full_name": "Admin One", "email": "a1@gmail.com", "password": "Strong@123"},
@@ -728,10 +791,14 @@ def test_genuine_auth_otp_and_e2e_flow(monkeypatch):
 
 
 def test_cookie_auth_logout_revokes_token():
+    email = "session-invalidation-test@cognis.dev"
+    password = "Strong@123"
+    _create_verified_test_user(email, password, role="analyst_admin")
     cookie_client = TestClient(app)
+    bearer_client = TestClient(app)
     login_response = cookie_client.post(
         "/api/v1/auth/login",
-        json={"email": "bootstrap.admin@gmail.com", "password": "Strong@123"},
+        json={"email": email, "password": password},
     )
     assert login_response.status_code == 200
     assert login_response.json()["token_type"] == "cookie"
@@ -740,14 +807,27 @@ def test_cookie_auth_logout_revokes_token():
     assert "samesite=lax" in login_response.headers["set-cookie"].lower()
     assert cookie_client.get("/api/v1/auth/me").status_code == 200
 
+    bearer_token = bearer_client.post(
+        "/api/v1/auth/token",
+        json={"email": email, "password": password},
+    ).json()["access_token"]
+    assert bearer_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {bearer_token}"},
+    ).status_code == 200
+
     logout_response = cookie_client.post("/api/v1/auth/logout")
     assert logout_response.status_code == 200
     assert "max-age=0" in logout_response.headers["set-cookie"].lower()
     assert cookie_client.get("/api/v1/auth/me").status_code == 401
+    assert bearer_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {bearer_token}"},
+    ).status_code == 401
 
     token = cookie_client.post(
         "/api/v1/auth/token",
-        json={"email": "bootstrap.admin@gmail.com", "password": "Strong@123"},
+        json={"email": email, "password": password},
     ).json()["access_token"]
     bearer_client = TestClient(app)
     assert bearer_client.get(
@@ -781,4 +861,40 @@ def test_cookie_auth_logout_revokes_token():
     assert bearer_client.post("/api/v1/auth/logout").status_code == 200
     db = TestingSessionLocal()
     assert db.query(RevokedToken).filter(RevokedToken.jti == "expired-token").count() == 0
+    db.query(User).filter(User.email == email).delete()
+    db.commit()
+    db.close()
+
+
+def test_auth_rejects_missing_or_mismatched_token_version():
+    user_id = _create_verified_test_user("token-version-test@example.test", "Strong@123", role="analyst_admin")
+    db = TestingSessionLocal()
+    user = db.query(User).filter(User.user_id == user_id).one()
+    current_version = user.token_version
+    db.close()
+    claims = {
+        "sub": str(user_id),
+        "role": "analyst_admin",
+        "jti": "missing-version-token",
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+    }
+    missing_version_token = jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    mismatched_token = create_access_token(
+        str(user_id),
+        "analyst_admin",
+        current_version + 1,
+    )
+    bearer_client = TestClient(app)
+
+    assert bearer_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {missing_version_token}"},
+    ).status_code == 401
+    assert bearer_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {mismatched_token}"},
+    ).status_code == 401
+    db = TestingSessionLocal()
+    db.query(User).filter(User.user_id == user_id).delete()
+    db.commit()
     db.close()
